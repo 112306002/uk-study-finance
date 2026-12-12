@@ -160,7 +160,7 @@
         if (line.id === "tuition") line.assumption = true;
       });
     }
-    var review = E.review({ lines: published.plan.lines, scenario: published.scenario });
+    var review = A.reviewSnapshot(published, E.review);
     var summary = A.summarize(published, review);
     var depositDue = D.outstanding(published.scenario, "deposit");
     var tuitionDue = D.outstanding(published.scenario, "tuition");

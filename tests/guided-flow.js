@@ -257,7 +257,7 @@ check("選 (b) 沒填來源或金額無效：一樣擋下", function () {
   assert.ok(has(ui.html(), "目前生效：待確認"));
 });
 
-check("選 (a) 有來源：E 放行、出現數字，結果與審查都標學生自報", function () {
+check("選 (a) 自報來源：保留算術與標示，A 不放行確定值", function () {
   var ui = atStep2();
   ui.choose("glasgow", "none");
   ui.fillPending("glasgow", "source", "2026-11-20 校方 Admissions 回信：本學程沒有強制保險");
@@ -267,10 +267,10 @@ check("選 (a) 有來源：E 放行、出現數字，結果與審查都標學生
   ui.next();
   assert.strictEqual(ui.step(), 3);
   var html = ui.html();
-  assert.ok(has(html, "<span>總成本</span><strong>NT$2,405,568</strong>"));
-  assert.ok(has(html, "<span>資金缺口</span><strong>NT$905,568</strong>"));
-  assert.ok(has(html, "<span>建議貸款</span><strong>NT$910,000</strong>"));
-  assert.ok(!has(html, "<strong>" + NOT_FINAL + "</strong>"));
+  assert.ok(has(html, "<span>總成本</span><strong>" + NOT_FINAL + "</strong>"));
+  assert.ok(has(html, "<span>資金缺口</span><strong>" + NOT_FINAL + "</strong>"));
+  assert.ok(has(html, "<span>建議貸款</span><strong>" + NOT_FINAL + "</strong>"));
+  assert.ok(has(html, "<strong>" + NOT_FINAL + "</strong>"));
   assert.ok(has(html, SELF));
   assert.ok(has(html, "2026-11-20 校方 Admissions 回信"));
   assert.ok(has(html, "英鎊兌台幣 +10%"));
@@ -292,11 +292,15 @@ check("選 (a) 有來源：E 放行、出現數字，結果與審查都標學生
   assert.deepStrictEqual(model.review.self_reported, ["school-insurance"]);
   assert.strictEqual(model.review.self_reported_note, SELF);
   assert.strictEqual(model.review.formal_demo, "尚未放行");
-  assert.strictEqual(model.summary.final_total_twd, GLASGOW_TOTAL);
-  assert.strictEqual(model.summary.confirmed_gap_twd, GLASGOW_GAP);
-  assert.strictEqual(model.summary.loan_amount_twd, GLASGOW_LOAN);
-  assert.strictEqual(model.summary.monthly_payment_twd, C.monthlyPayment(GLASGOW_LOAN, 0.03, 108));
-  assert.strictEqual(model.sim.confirmed, true);
+  assert.strictEqual(model.summary.final_total_twd, null);
+  assert.strictEqual(model.plan.finalTotal, GLASGOW_TOTAL);
+  assert.strictEqual(model.summary.confirmed_gap_twd, null);
+  assert.strictEqual(model.plan.confirmedGap, GLASGOW_GAP);
+  assert.strictEqual(model.summary.loan_amount_twd, null);
+  assert.strictEqual(model.plan.loanAmount, GLASGOW_LOAN);
+  assert.strictEqual(model.summary.monthly_payment_twd, null);
+  assert.strictEqual(model.plan.monthlyPayment, C.monthlyPayment(GLASGOW_LOAN, 0.03, 108));
+  assert.strictEqual(model.sim.confirmed, false);
   var ins = model.plan.lines.filter(function (l) { return l.id === "school-insurance"; })[0];
   assert.strictEqual(ins.inclusion, "none");
   assert.strictEqual(ins.zeroEvidence, true);
@@ -310,7 +314,7 @@ check("選 (a) 有來源：E 放行、出現數字，結果與審查都標學生
   assert.strictEqual(fee.source_ref.self_reported, true);
 });
 
-check("選 (b) 有金額與來源：金額加入總成本，並標學生自報", function () {
+check("選 (b) 自報金額：保留條件算術，A 不放行確定值", function () {
   var ui = atStep2();
   ui.choose("glasgow", "amount");
   ui.fillPending("glasgow", "amount", "300");
@@ -320,7 +324,7 @@ check("選 (b) 有金額與來源：金額加入總成本，並標學生自報",
   ui.next();
   var html = ui.html();
   // 多 £300：300 × 41 × 1.05 = 12,915
-  assert.ok(has(html, "<span>總成本</span><strong>NT$2,418,483</strong>"));
+  assert.ok(has(html, "<span>總成本</span><strong>" + NOT_FINAL + "</strong>"));
   assert.ok(has(html, SELF));
   assert.ok(has(html, 'href="https://example.org/fees/insurance"'));
 
@@ -329,7 +333,8 @@ check("選 (b) 有金額與來源：金額加入總成本，並標學生自報",
   G.applyPending(state, "glasgow");
   var model = G.evaluate(state, "glasgow");
   assert.strictEqual(model.review.verdict, "PASS");
-  assert.strictEqual(model.summary.final_total_twd, GLASGOW_TOTAL + 12915);
+  assert.strictEqual(model.summary.final_total_twd, null);
+  assert.strictEqual(model.plan.finalTotal, GLASGOW_TOTAL + 12915);
   var ins = model.plan.lines.filter(function (l) { return l.id === "school-insurance"; })[0];
   assert.strictEqual(ins.inclusion, "extra");
   assert.strictEqual(ins.amount, 300);
@@ -351,7 +356,7 @@ check("套用後把來源清掉再套用：退回待確認，不留下沒有來�
   assert.strictEqual(G.evaluate(state, "glasgow").summary.final_total_twd, null);
 });
 
-check("示範按鈕：有數字、有虛構標示、來源寫明示範，且可清除", function () {
+check("示範按鈕：有已知小計、自報不放行、虛構標示且可清除", function () {
   var ui = open();
   assert.ok(!has(ui.html(), "g-demo\""), "沒按之前不是示範模式");
   ui.click("demo");
@@ -361,8 +366,8 @@ check("示範按鈕：有數字、有虛構標示、來源寫明示範，且可�
   assert.ok(has(html, "都是虛構的"));
   assert.ok(has(html, G.DEMO_SOURCE));
   assert.ok(has(html, SELF));
-  assert.ok(!has(html, "<strong>" + NOT_FINAL + "</strong>"), "示範放行後每格都有數字");
-  assert.ok(/<span>總成本<\/span><strong>NT\$[\d,]+<\/strong>/.test(html));
+  assert.ok(has(html, "<strong>" + NOT_FINAL + "</strong>"), "示範自報不可冒充已核");
+  assert.ok(!/<span>總成本<\/span><strong>NT\$[\d,]+<\/strong>/.test(html));
   assert.ok(has(html, "格拉斯哥大學"));
   assert.ok(has(html, "愛丁堡大學"));
   assert.ok(has(html, "已核定的獎學金落空"));
@@ -382,7 +387,8 @@ check("示範按鈕：有數字、有虛構標示、來源寫明示範，且可�
   demo.selected.forEach(function (key) {
     var model = G.evaluate(demo, key);
     assert.strictEqual(model.review.verdict, "PASS");
-    assert.ok(model.summary.final_total_twd > 0);
+    assert.strictEqual(model.summary.final_total_twd, null);
+    assert.ok(model.summary.known_subtotal_twd > 0);
     var applied = demo.pending[key].applied;
     assert.ok(applied.source.indexOf(G.DEMO_SOURCE) === 0, "示範來源一律以「示範：虛構來源」開頭");
     assert.deepStrictEqual(model.review.self_reported, ["school-insurance"]);
@@ -445,7 +451,7 @@ check("步驟前後切換：個人資料、選校、待確認的選擇與來源�
   assert.ok(has(ui.html(), "目前生效：無此費用"));
 });
 
-check("多校：一校放行、一校待確認時各自顯示，待確認的那校沒有數字", function () {
+check("多校：自報與待確認皆不放行，各校資料分開", function () {
   var ui = atStep2();
   ui.pick("edinburgh");
   ui.choose("glasgow", "none");
@@ -454,7 +460,7 @@ check("多校：一校放行、一校待確認時各自顯示，待確認的那�
   assert.strictEqual(ui.step(), 3, "下一步會自動套用有來源的選擇");
   var html = ui.html();
   assert.ok(has(html, "一起看"));
-  assert.ok(has(html, "<span>總成本</span><strong>NT$2,405,568</strong>"));
+  assert.ok(has(html, "<span>總成本</span><strong>" + NOT_FINAL + "</strong>"));
   assert.ok(has(html, "<span>總成本</span><strong>" + NOT_FINAL + "</strong>"));
   var edinburgh = html.slice(html.lastIndexOf("<h3>愛丁堡大學"));
   assert.ok(has(edinburgh, "<span>總成本</span><strong>" + NOT_FINAL + "</strong>"));
@@ -467,17 +473,19 @@ check("已核定獎學金（台幣）計入資金，並出現落空與最壞情�
   G.applyPending(state, "glasgow");
   var model = G.evaluate(state, "glasgow");
   assert.strictEqual(model.plan.funds.scholarship, 200000);
-  assert.strictEqual(model.summary.confirmed_gap_twd, GLASGOW_GAP - 200000);
+  assert.strictEqual(model.summary.confirmed_gap_twd, null);
+  assert.strictEqual(model.plan.confirmedGap, GLASGOW_GAP - 200000);
   var ids = model.sim.scenarios.map(function (s) { return s.id; });
   assert.deepStrictEqual(ids, ["baseline", "fx-up", "fx-down", "scholarship-lost", "worst"]);
   var lost = model.sim.scenarios[3];
-  assert.strictEqual(lost.confirmedGap, GLASGOW_GAP);
+  assert.strictEqual(lost.confirmedGap, null);
+  assert.strictEqual(Math.round((lost.knownSubtotal - lost.available) * 100) / 100, GLASGOW_GAP);
   state.step = 3;
   var html = G.renderHtml(state);
-  assert.ok(has(html, "超過月付上限"));
+  assert.ok(!has(html, "超過月付上限"), "未放行時不判定還款能力");
   state.profile.monthlyCap = "50000";
   html = G.renderHtml(state);
-  assert.ok(has(html, "在月付上限內"));
+  assert.ok(!has(html, "在月付上限內"));
   assert.ok(!has(html, "超過月付上限"));
 });
 

@@ -110,7 +110,8 @@
     function run(state) {
       view.error = "";
       try {
-        view.result = Coordinator.runSync(state, { provider: PROVIDER });
+        view.result = Coordinator.previewStudent(state);
+        if (view.result.blocked) { view.error = view.result.reply; view.result = null; }
       } catch (err) {
         view.result = null;
         view.error = "協調者執行失敗：" + (err && err.message ? err.message : err);

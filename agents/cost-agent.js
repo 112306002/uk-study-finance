@@ -9,11 +9,11 @@
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) {
-    module.exports = factory(require("./base.js"), require("../modules/c/engine.js"));
+    module.exports = factory(require("./base.js"), require("../modules/c/engine.js"), require("../modules/a/aggregate.js"));
   } else {
-    root.CostAgent = factory(root.AgentBase, root.CModule);
+    root.CostAgent = factory(root.AgentBase, root.CModule, root.AModule);
   }
-})(typeof globalThis !== "undefined" ? globalThis : this, function (Base, C) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (Base, C, A) {
   "use strict";
 
   var twd = Base.twd;
@@ -100,7 +100,8 @@
         snapshot_id: published.snapshot.snapshot_id,
       });
       var review = reviews && reviews[key];
-      var released = !!(scenario.complete && review && review.verdict === "PASS" && !(review.blockers && review.blockers.length));
+      var release = A.summarize(published, review);
+      var released = release.complete;
       var sim = C.simulateScenarios(plan, {
         fxShockPct: Base.isNum(ctx.fxShockPct) ? ctx.fxShockPct : C.asNum(ctx.state && ctx.state.profile && ctx.state.profile.fxShockPct),
         awardedScholarships: awardedFor({ profileValues: profile }, published),
@@ -116,6 +117,8 @@
           ? "E 審查 PASS，確定值可以顯示。"
           : !reviews
             ? "E 還沒審查，確定值先不顯示。"
+            : release.blocked_by_self_report
+              ? "必要費用仍是學生自報，尚未核驗。"
             : !scenario.complete
               ? "還有待確認的必要費用。"
               : "E 審查不是 PASS。",
