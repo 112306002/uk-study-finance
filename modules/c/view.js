@@ -45,10 +45,10 @@
     // 情境模擬表。確定值只在 A.summarize（已套 E 審查）放行時才有；否則只列已知小計與可用資金的變化。
     function scenarioSection(model) {
       var shock = numOrNull($("fx-shock").value);
-      var head = '<article class="card"><h3>情境模擬</h3>' +
-        '<p class="fine">這是演練，不是預測：只算「如果發生了，數字會變多少」。</p>';
+      var head = '<article class="card"><h3>情境分析</h3>' +
+        '<p class="fine">敏感度分析：試算特定條件變動時各項數字的差異，非預測。</p>';
       if (shock === null) {
-        return head + '<div class="banner bad">匯率變動幅度留空時先不模擬，不會默默當成 10%。</div></article>';
+        return head + '<div class="banner bad">匯率變動幅度未填，暫不進行情境分析；不以預設 10% 代入。</div></article>';
       }
       var programme = model.programme;
       var funding = model.published.funding || {};
@@ -88,14 +88,14 @@
           pay + "</tr>";
       }).join("");
       var status = sim.confirmed
-        ? '<p class="fine"><span class="tag ok">已確定</span> 每格第二行是與基準的差額。</p>'
-        : '<p class="fine"><span class="tag pending">尚未確定</span> 只列已知小計的變化，缺口、貸款、月付先空著。</p>';
+        ? '<p class="fine"><span class="tag ok">已確定</span> 各欄第二行為與基準情境之差額。</p>'
+        : '<p class="fine"><span class="tag pending">尚未確定</span> 僅列示已知小計之變動；資金缺口、貸款與月付待確定後揭露。</p>';
       return head + status +
-        '<div class="g-scroll scenario-table"><table><thead><tr><th>情境</th><th class="num">' + (sim.confirmed ? "總成本（台幣）" : "已知小計（不是總成本）") +
+        '<div class="g-scroll scenario-table"><table><thead><tr><th>情境</th><th class="num">' + (sim.confirmed ? "總成本（新臺幣）" : "已知小計（非總成本）") +
         '</th><th class="num">可用資金</th><th class="num">資金缺口</th><th class="num">建議貸款</th><th class="num">每月還款</th></tr></thead><tbody>' + rows + "</tbody></table></div>" +
-        say("說明", "其他條件沿用左邊的假設，不保證核貸。" + (sim.confirmed ? "必要費用都有金額、E 審查 PASS，下表是這組假設下的試算。" : esc(sim.unconfirmedReason) + "下表的已知小計不是總成本。") +
-          esc(sim.scholarshipNote) + (sim.hasAwardedScholarship ? "「落空」只針對已勾選核定的減免；其他已入帳的獎學金不動。" : "") +
-          " 匯率變動幅度 " + esc(sim.fxShockPct) + "% 可在左邊調整。") + "</article>";
+        say("附註", "其他條件沿用左側假設；本試算不代表核貸結果。" + (sim.confirmed ? "必要費用均已確認且 E 審查通過，下表為本組假設下的試算結果。" : esc(sim.unconfirmedReason) + "下表之已知小計並非總成本。") +
+          esc(sim.scholarshipNote) + (sim.hasAwardedScholarship ? "「落空」情境僅針對已勾選核定之減免；其他已入帳獎學金不受影響。" : "") +
+          " 匯率變動幅度 " + esc(sim.fxShockPct) + "%，可於左側調整。") + "</article>";
     }
 
     // ---- C 頁：下一步、貸款比較、燈號、匯率快照、結匯提醒 ----
@@ -117,8 +117,8 @@
 
     function stepItem(text, focusId, page) {
       var btn = "";
-      if (focusId) btn = ' <button type="button" class="step-go" data-focus="' + esc(focusId) + '">去填</button>';
-      else if (page) btn = ' <button type="button" class="step-go" data-page="' + esc(page) + '">前往</button>';
+      if (focusId) btn = ' <button type="button" class="step-go" data-focus="' + esc(focusId) + '">前往填寫</button>';
+      else if (page) btn = ' <button type="button" class="step-go" data-page="' + esc(page) + '">前往檢視</button>';
       return "<li>" + text + btn + "</li>";
     }
 
@@ -137,33 +137,33 @@
         var field = FEE_FIELD[line.id] || null;
         if (line.id === "school-insurance") {
           items.push(stepItem(view.blocked
-            ? "<b>校方強制保險</b>：" + esc(view.reason) + "。在「來源」填校方網址或回信日期。"
-            : "<b>校方強制保險</b>待確認：寫信或查學校頁面，確認有沒有強制保險。有就選「另計」填金額；沒有就選「無此費用」並勾零費證據。兩種都要在「來源」填網址或回信日期。",
+            ? "<b>校方強制保險</b>：" + esc(view.reason) + "。請於「來源」填寫校方網址或回函日期。"
+            : "<b>校方強制保險</b>待確認：請向校方確認是否須投保強制保險。如須投保，選擇「另計」並填列金額；如無，選擇「無此費用」並勾選零費證明。兩者皆須於「來源」填寫網址或回函日期。",
             view.blocked ? "ins-src" : field));
         } else {
-          items.push(stepItem("<b>" + esc(line.name) + "</b>" + (view.blocked ? "：" + esc(view.reason) : "待確認：向來源確認金額後填入。"), field));
+          items.push(stepItem("<b>" + esc(line.name) + "</b>" + (view.blocked ? "：" + esc(view.reason) : "待確認：請向來源確認金額後填列。"), field));
         }
       });
       if (model.scenario.complete && !summary.complete) {
-        items.push(stepItem("金額都齊了，但 E 審查是「" + esc(review.verdict) + "」。到 E 頁看要補哪些證據。", null, "e"));
+        items.push(stepItem("各項金額均已填列，惟 E 審查結果為「" + esc(review.verdict) + "」。請至 E 頁確認須補充之證明文件。", null, "e"));
       }
       if (plan.loanEligible === false) {
-        items.push(stepItem("家庭年收入超過 200 萬，不符教育部留學貸款資格。若本人與兄弟姊妹 2 人以上同時出國就勾選例外；否則看下方一般信用貸款。", "siblings"));
+        items.push(stepItem("家庭年收入超過 200 萬元，不符教育部留學貸款申請資格。如本人與兄弟姊妹 2 人以上同時出國，請勾選例外條件；否則請參考一般信用貸款方案。", "siblings"));
       } else if ($("family-income").value === "") {
-        items.push(stepItem("選家庭年收入，才知道寬限期利息有沒有教育部補貼（現在先以沒有補貼計）。", "family-income"));
+        items.push(stepItem("請選擇家庭年收入級距，以判定寬限期利息是否適用教育部補貼（目前以無補貼計）。", "family-income"));
       }
       var shortfall = summary.complete ? summary.loan_shortfall_twd : (plan.reference ? plan.reference.loanNeeded - plan.reference.loan : null);
       if (shortfall > 0) {
-        items.push(stepItem("缺口比貸款上限多 " + money(shortfall) + "：提高自備款或家庭支援，或看下方貸款比較。", "savings"));
+        items.push(stepItem("資金缺口超出貸款上限 " + money(shortfall) + "：請提高自備款或家庭支援，或參考貸款方案比較。", "savings"));
       }
       if (plan.incomeMonthly === null || plan.incomeMonthly <= 0) {
-        items.push(stepItem("沒填出國後月收入，算不出負擔比；還款要改看保證人或家庭收入。", "income"));
+        items.push(stepItem("未填出國後月收入，無法計算還款負擔比；還款能力須另以保證人或家庭收入評估。", "income"));
       } else if (summary.complete && plan.burdenPercent !== null) {
         var d = C.dsrLight(plan.burdenPercent);
         if (d.light === "yellow" || d.light === "red") items.push(stepItem("負擔比 " + plan.burdenPercent + "% " + dsrTag(d) + "：" + esc(d.advice), "savings"));
       }
       if (!items.length) {
-        items.push(stepItem("C 這邊的數字都齊了。到 A 頁看各校彙整，到 D 頁看怎麼付學費。", null, "a"));
+        items.push(stepItem("C 模組試算項目均已完成。各校彙整請見 A 頁，學費支付方式請見 D 頁。", null, "a"));
       }
       return '<article class="card next-steps"><h3>下一步</h3><ol class="step-list">' + items.join("") + "</ol></article>";
     }
@@ -172,9 +172,9 @@
       var snap = plan.fxSnapshot;
       if (!snap) return '<p class="fine">匯率 ' + esc(plan.fxRate) + ' <span class="tag assumption">假設</span>，沒有鎖快照。</p>';
       if (snap.live) {
-        return '<p class="fine">匯率 ' + esc(snap.rate) + '，今天的市場參考價 <span class="tag assumption">市場中間價</span></p>' +
+        return '<p class="fine">匯率 ' + esc(snap.rate) + '（當日市場參考匯率）<span class="tag assumption">市場中間價</span></p>' +
           say("匯率說明", "來源 " + link(snap.sourceUrl, snap.provider || "來源") + "，" + esc(snap.asOf.slice(0, 16).replace("T", " ")) +
-            " UTC 更新。不是銀行賣出價，實際換匯通常較貴。");
+            " UTC 更新。此為市場中間價，非銀行賣出匯率；實際結匯成本通常較高。");
       }
       return '<p class="fine">匯率 ' + esc(snap.rate) + "，快照 " + esc(snap.id) + "（" + esc(snap.asOf.slice(0, 10)) + '）<span class="tag assumption">示意</span>，不是當天牌價。</p>';
     }
@@ -186,7 +186,7 @@
       if (gbp === null || gbp === undefined || !plan.fxRate) return "";
       var st = CTools.callTool("C", "fx_settlement", { tuition_foreign: gbp, fx: plan.fxRate });
       if (!st.needs_declaration) return "";
-      return '<p class="fine"><span class="tag pending">結匯申報</span> 學費一次匯約 ' + money(st.suggested_amount_twd) + "，達申報門檻。" + esc(st.note) + "</p>";
+      return '<p class="fine"><span class="tag pending">結匯申報</span> 學費單筆結匯約 ' + money(st.suggested_amount_twd) + "，已達申報門檻。" + esc(st.note) + "</p>";
     }
 
     // 照 fin-calc 工具層的介面呼叫（同 agent_c 的 MCP 工具）：頁面只是呼叫者「C」，不自己算。
@@ -211,15 +211,15 @@
       var label = "";
       if (summary.complete && summary.confirmed_gap_twd !== null) {
         amount = plan.loanNeeded;
-        label = "以建議貸款 " + money(amount) + "（未套上限）比較。";
+        label = "以建議貸款 " + money(amount) + "（未套用額度上限）作為比較基準。";
       } else if (!model.scenario.complete && plan.reference) {
         amount = plan.reference.loanNeeded;
-        label = "還有待確認項目，先用暫估缺口換成的 " + money(amount) + " 比較，<b>不是確定值</b>。";
+        label = "尚有待確認項目，暫以預估缺口換算之 " + money(amount) + " 作為比較基準（<b>非確定值</b>）。";
       }
       if (amount === null) {
-        return head + '<p class="muted">E 審查放行後才比較貸款方案。</p></article>';
+        return head + '<p class="muted">E 審查放行後方進行貸款方案比較。</p></article>';
       }
-      if (!(amount > 0)) return head + '<p class="muted">沒有資金缺口，不需要貸款。</p></article>';
+      if (!(amount > 0)) return head + '<p class="muted">無資金缺口，無須貸款。</p></article>';
       var cmp = cTool("loan_match", {
         loan_amount: amount,
         degree: "master",
@@ -233,8 +233,8 @@
         var rate = o.rate_is_floor ? pctText(o.rate) + ' 起<div class="src">保守 ' + pctText(o.stress.rate) + "</div>" : pctText(o.grace_rate) + "／" + pctText(o.rate);
         var graceShare = o.grace_months > 0 && plan.incomeMonthly > 0 ? Math.round(o.student_grace_monthly / plan.incomeMonthly * 1000) / 10 : null;
         var grace = o.grace_months > 0
-          ? money(o.student_grace_monthly) + '<div class="src">' + esc(o.grace_months) + " 個月只繳息" +
-            (graceShare === null ? "" : "，約月收入 " + esc(graceShare) + "%") + "</div>"
+          ? money(o.student_grace_monthly) + '<div class="src">' + esc(o.grace_months) + " 個月僅付息" +
+            (graceShare === null ? "" : "，占月收入 " + esc(graceShare) + "%") + "</div>"
           : "無寬限期";
         var monthly = money(o.monthly) + (o.stress ? '<div class="src">保守 ' + money(o.stress.monthly) + "</div>" : "");
         var interest = money(o.total_interest_student) + (o.stress ? '<div class="src">保守 ' + money(o.stress.total_interest_student) + "</div>" : "");
@@ -245,22 +245,22 @@
         // 手機上表格改成一張卡片，data-label 是每格的欄名。
         return '<tr><td class="lt-rank" data-label="排名">' + esc(o.rank) + '</td><td class="lt-name" data-label="方案"><span class="lt-rank-badge">' + esc(o.rank) + '</span><span class="line-name">' + esc(o.name) + '</span> <span class="tag">' + esc(o.provider_type) + "</span>" +
           '<details class="row-more"><summary title="說明與來源" aria-label="說明與來源">i</summary><ul class="more-list src">' + notes + "</ul></details></td>" +
-          '<td class="num" data-label="比較金額">' + money(o.loan_amount) + (o.max_loan_twd > o.loan_amount ? '<div class="src">最多可借 ' + money(o.max_loan_twd) + "</div>" : "") +
-          (o.shortfall_twd > 0 ? '<div class="src">只靠它還缺 ' + money(o.shortfall_twd) + "</div>" : "") + "</td>" +
+          '<td class="num" data-label="比較金額">' + money(o.loan_amount) + (o.max_loan_twd > o.loan_amount ? '<div class="src">可貸上限 ' + money(o.max_loan_twd) + "</div>" : "") +
+          (o.shortfall_twd > 0 ? '<div class="src">單一方案尚不足 ' + money(o.shortfall_twd) + "</div>" : "") + "</td>" +
           '<td class="num" data-label="年利率">' + rate + "</td>" +
-          '<td class="num" data-label="寬限期每月">' + grace + "</td>" +
+          '<td class="num" data-label="寬限期月付">' + grace + "</td>" +
           '<td class="num" data-label="攤還月付">' + monthly + "</td>" +
-          '<td class="num" data-label="學生總利息">' + interest + "</td>" +
+          '<td class="num" data-label="學生負擔總利息">' + interest + "</td>" +
           '<td data-label="負擔比">' + dsrTag(d) + (d.dsr === null ? "" : '<div class="src">' + (o.stress ? "保守 " : "") + esc(Math.round(d.dsr * 1000) / 10) + "%</div>") + "</td></tr>";
       }).join("");
       var excluded = cmp.excluded.map(function (x) {
         return '<p class="fine"><span class="tag bad">不符資格</span> ' + esc(x.name) + "：" + esc(x.reasons.join("")) + "</p>";
       }).join("");
-      return head + '<p class="fine">' + label + " 先比月付負擔，再比總利息。</p>" + excluded +
+      return head + '<p class="fine">' + label + " 排序依據：先比較月付負擔，再比較總利息。</p>" + excluded +
         '<div class="g-scroll scenario-table loan-wrap"><table class="loan-table"><thead><tr><th>#</th><th>方案</th><th class="num">比較金額</th><th class="num">年利率</th>' +
-        '<th class="num">寬限期每月</th><th class="num">攤還月付</th><th class="num">學生總利息</th><th>負擔比</th></tr></thead><tbody>' + rows + "</tbody></table></div>" +
-        say("怎麼比的", esc(cmp.ranking_basis) + " " + esc(cmp.note) + " 燈號：≤20% 綠、≤30% 黃、其餘紅，用攤還月付判斷；寬限期只繳息，每月金額比攤還期低，" +
-          "所以另外列出佔月收入的比例。在學期間通常沒有收入，寬限期利息多半要由家庭先負擔。") + "</article>";
+        '<th class="num">寬限期月付</th><th class="num">攤還月付</th><th class="num">學生負擔總利息</th><th>負擔比</th></tr></thead><tbody>' + rows + "</tbody></table></div>" +
+        say("比較方法", esc(cmp.ranking_basis) + " " + esc(cmp.note) + " 燈號標準：負擔比 ≤20% 為綠燈、≤30% 為黃燈，其餘為紅燈，以攤還期月付計算。寬限期僅付息，月付低於攤還期，" +
+          "故另列其占月收入比例。在學期間通常無收入，寬限期利息多由家庭先行負擔。") + "</article>";
     }
 
     // 固定 7 步流程（照 agent_c）跑一次這個方案，得到共用信封；E 沒放行時只回 insufficient。
@@ -331,22 +331,22 @@
       var summary = model.summary;
       var banner;
       if (summary.complete) {
-        banner = '<div class="banner ok">必要費用都有金額。確定總額是這組假設下的試算，不是學校或銀行報價。</div>';
+        banner = '<div class="banner ok">必要費用均已確認。確定總額為本組假設下的試算結果，非校方或銀行報價。</div>';
       } else if (scenario.complete) {
         var why = review.blockers.map(function (item) {
           return esc(item.name) + "：" + esc(E.presentLine(findLine(plan, item.id) || {}).reason || item.code);
         }).join("；");
-        banner = '<div class="' + verdictClass(review.verdict) + '">金額都填了，但 E 審查是「' + esc(review.verdict) + "」，所以確定總額、確定缺口、建議貸款都空著。" +
+        banner = '<div class="' + verdictClass(review.verdict) + '">各項金額均已填列，惟 E 審查結果為「' + esc(review.verdict) + "」，確定總額、確定缺口與建議貸款暫不揭露。" +
           esc(review.note) + (why ? "原因：" + why : "") + "</div>";
       } else {
-        banner = '<div class="banner">還有待確認項目，確定值先空著。照「下一步」補齊就會算出來。</div>';
+        banner = '<div class="banner">尚有待確認項目，確定值暫不揭露；請依「下一步」補齊。</div>';
       }
       var rejectedNote = (model.published.rejected || []).map(function (item) {
-        return '<div class="banner bad">「' + esc(item.name) + "」被契約檢查拒收：" + esc(item.reason) + "。這一筆先當待確認，不計入總額；改好欄位就會重算。</div>";
+        return '<div class="banner bad">「' + esc(item.name) + "」未通過契約檢查：" + esc(item.reason) + "。本項暫列待確認，不計入總額；修正欄位後將重新試算。</div>";
       }).join("");
       var depositLine = "待付學費餘額：";
       if (!plan.deposit || plan.deposit.balanceDue === null) depositLine += "尚未確認";
-      else depositLine += money(plan.deposit.balanceDue, "GBP") + "（訂金" + (plan.deposit.paid ? "已付" : "未付") + "）。總學費不因訂金改變。";
+      else depositLine += money(plan.deposit.balanceDue, "GBP") + "（訂金" + (plan.deposit.paid ? "已付" : "未付") + "）。總學費不因訂金付款而變動。";
       var loanLine = "";
       if (summary.complete && summary.monthly_payment_twd !== null) {
         var graceText = "";
@@ -366,7 +366,7 @@
       var lastLabel = "建議貸款（假設）";
       var lastValue = summary.loan_amount_twd === null ? "尚未確定" : money(summary.loan_amount_twd);
       if (!summary.complete && summary.reference_only) {
-        lastLabel = "暫估缺口（不是確定值）";
+        lastLabel = "預估缺口（非確定值）";
         lastValue = money(summary.reference_only.gap);
       }
       var shown = scenarioForDisplay(scenario, summary, review);
@@ -378,19 +378,19 @@
       var answer;
       if (summary.complete) {
         answer = summary.confirmed_gap_twd > 0
-          ? "確定總額 " + money(summary.final_total_twd) + "，扣掉可用資金還差 " + money(summary.confirmed_gap_twd) + "。" +
-            (summary.monthly_payment_twd !== null ? "建議借 " + money(summary.loan_amount_twd) + "，攤還期每月約 " + money(summary.monthly_payment_twd) + "。" : "")
-          : "確定總額 " + money(summary.final_total_twd) + "，可用資金夠用，不需要貸款。";
+          ? "確定總額 " + money(summary.final_total_twd) + "，扣除可用資金後，確定缺口 " + money(summary.confirmed_gap_twd) + "。" +
+            (summary.monthly_payment_twd !== null ? "建議貸款 " + money(summary.loan_amount_twd) + "，攤還期每月應繳約 " + money(summary.monthly_payment_twd) + "。" : "")
+          : "確定總額 " + money(summary.final_total_twd) + "，可用資金足以支應，無須貸款。";
       } else if (scenario.complete) {
-        answer = "金額都填了，但 E 審查還沒通過，確定值先不顯示。";
+        answer = "各項金額均已填列，惟 E 審查尚未通過，確定值暫不揭露。";
       } else if (summary.reference_only) {
-        answer = "暫估還差 " + money(summary.reference_only.gap) + "，不是確定值；補齊待確認的費用後才算得出確定值。";
+        answer = "預估資金缺口 " + money(summary.reference_only.gap) + "（非確定值）；待確認費用補齊後，方可產出確定值。";
       } else {
-        answer = "還有待確認的費用，確定值先空著。";
+        answer = "尚有待確認費用，確定值暫不揭露。";
       }
       var overview =
         '<article class="card"><p class="c-answer">' + answer + "</p>" +
-        '<div class="c-more">' + goTab("cost", "看費用明細") + goTab("loan", "看貸款比較") + goTab("scenario", "看情境模擬") + "</div></article>" +
+        '<div class="c-more">' + goTab("cost", "檢視費用明細") + goTab("loan", "檢視貸款方案") + goTab("scenario", "檢視情境分析") + "</div></article>" +
         '<div class="kpis"><div class="kpi"><span>已知小計</span><strong>' + money(summary.known_subtotal_twd) + "</strong></div>" +
         '<div class="kpi alt"><span>確定總額</span><strong>' + (summary.final_total_twd === null ? "尚未確定" : money(summary.final_total_twd)) + "</strong></div>" +
         '<div class="kpi alt"><span>確定缺口</span><strong>' + (summary.confirmed_gap_twd === null ? "尚未確定" : money(summary.confirmed_gap_twd)) + "</strong></div>" +
@@ -403,20 +403,20 @@
         pane("overview loan", loanNotes) +
         pane("overview", overview) +
         pane("cost", '<article class="card"><h3>費用明細</h3><p class="fine">' + esc(depositLine) + "</p>" + fxLine(plan) + settlementLine(plan, programme) + feeTable(plan) + "</article>") +
-        pane("loan", (loanLine ? '<article class="card"><h3>目前的貸款</h3>' + loanLine + "</article>" : "") + loanCompareCard(model)) +
+        pane("loan", (loanLine ? '<article class="card"><h3>目前貸款試算</h3>' + loanLine + "</article>" : "") + loanCompareCard(model)) +
         pane("scenario", scenarioSection(model)) +
         pane("tech",
-          '<p class="fine">給組員與評分看的：每個數字的計算出處、交給 A 的 JSON、共用信封，以及 IHS 的算法。</p>' +
+          '<p class="fine">供組員與評分查核：各項數字的計算出處、交付 A 模組的 JSON、共用信封，以及 IHS 計算方式。</p>' +
           provenanceCard(model, cRun) +
           '<details class="card more-card"><summary>' + jsonTitle + '</summary><pre class="json">' + esc(JSON.stringify(shown, null, 2)) + "</pre></details>" +
           '<details class="card more-card"><summary>共用信封 c_result（' + esc(cRun.state) + (cRun.envelope ? "・" + esc(cRun.envelope.status) : "") + '）</summary><pre class="json">' +
           esc(JSON.stringify(cRun.envelope || cRun, null, 2)) + "</pre></details>" +
           '<details class="card more-card"><summary>IHS 怎麼算</summary><p class="fine">' + esc(ihs.reason || "") + "</p></details>");
       $("tuition-src").innerHTML = programme && programme._tuitionEdited
-        ? "你改過學費，這格改標假設，不再掛校方公布價。"
+        ? "學費已手動修改，本欄改列為假設，不再引用校方公告價。"
         : "來源：" + link(programme.tuition.source.url, programme.tuition.source.label) + "。";
       $("deposit-src").innerHTML = programme && programme._depositEdited
-        ? "你改過訂金，這格改標假設。訂金仍不另加總成本。"
+        ? "訂金已手動修改，本欄改列為假設；訂金仍不另計入總成本。"
         : "來源：" + link(programme.deposit.source.url, programme.deposit.source.label) + "。已含在學費裡。";
     }
 

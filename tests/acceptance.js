@@ -797,7 +797,7 @@ check("畫面 C 頁：預設待確認時沒有確定總額；已知小計照常�
   assert.strictEqual(kpi(html, "確定總額"), "尚未確定");
   assert.strictEqual(kpi(html, "確定缺口"), "尚未確定");
   assert.ok(/^NT\$/.test(kpi(html, "已知小計")));
-  assert.ok(/^NT\$/.test(kpi(html, "暫估缺口（不是確定值）")));
+  assert.ok(/^NT\$/.test(kpi(html, "預估缺口（非確定值）")));
   assert.ok(html.indexOf("交給 A 的情境 JSON") >= 0);
 });
 
@@ -846,13 +846,13 @@ check("畫面：清空學費或訂金就先不算，不默默用公告價", func
   assert.strictEqual(app.value("tuition"), "34815");
   app.set("tuition", "");
   ["c-results", "page-a", "page-d"].forEach(function (id) {
-    assert.ok(app.html(id).indexOf("學費或訂金留空時先不算") >= 0, id);
+    assert.ok(app.html(id).indexOf("學費或訂金未填，暫不試算") >= 0, id);
   });
   assert.ok(app.html("c-results").indexOf("已知小計") < 0);
   app.set("tuition", "34815");
   assert.ok(app.html("c-results").indexOf("已知小計") >= 0);
   app.set("deposit", "");
-  assert.ok(app.html("c-results").indexOf("學費或訂金留空時先不算") >= 0);
+  assert.ok(app.html("c-results").indexOf("學費或訂金未填，暫不試算") >= 0);
   assert.ok(app.html("c-results").indexOf("已知小計") < 0);
 });
 
@@ -860,13 +860,13 @@ check("畫面：攤還期數 0／負數、預備金負數被擋", function () {
   var app = loadApp();
   ["0", "-12"].forEach(function (term) {
     app.set("term", term);
-    assert.ok(app.html("c-results").indexOf("攤還期數必須大於 0") >= 0, term);
+    assert.ok(app.html("c-results").indexOf("攤還期數須大於 0") >= 0, term);
     assert.ok(app.html("c-results").indexOf("已知小計") < 0);
   });
   app.set("term", "108");
   assert.ok(app.html("c-results").indexOf("已知小計") >= 0);
   app.set("reserve", "-0.05");
-  assert.ok(app.html("c-results").indexOf("預備金比例不能是負數") >= 0);
+  assert.ok(app.html("c-results").indexOf("預備金比例不得為負數") >= 0);
   assert.ok(app.html("c-results").indexOf("已知小計") < 0);
   app.set("reserve", "0");
   assert.ok(app.html("c-results").indexOf("已知小計") >= 0);

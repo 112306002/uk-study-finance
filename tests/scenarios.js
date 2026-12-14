@@ -281,7 +281,7 @@ check("格拉斯哥真實路徑：校保待確認，減免 £10,000 已核定時
 });
 
 function scenarioCard(html) {
-  var at = html.indexOf("<h3>情境模擬</h3>");
+  var at = html.indexOf("<h3>情境分析</h3>");
   assert.ok(at >= 0, "C 頁有情境模擬區塊");
   return html.slice(at, html.indexOf("</article>", at));
 }
@@ -290,11 +290,11 @@ check("畫面 C 頁：預設有情境模擬表，標明是演練不是預測；�
   var app = loadApp();
   assert.strictEqual(app.value("fx-shock"), "10");
   var card = scenarioCard(app.html("c-results"));
-  assert.ok(card.indexOf("這是演練，不是預測") >= 0);
+  assert.ok(card.indexOf("非預測") >= 0);
   assert.ok(card.indexOf("英鎊兌台幣 +10%") >= 0);
   assert.ok(card.indexOf("英鎊兌台幣 −10%") >= 0);
-  assert.ok(card.indexOf("已知小計（不是總成本）") >= 0);
-  assert.ok(card.indexOf("總成本（台幣）") < 0);
+  assert.ok(card.indexOf("已知小計（非總成本）") >= 0);
+  assert.ok(card.indexOf("總成本（新臺幣）") < 0);
   assert.ok(card.indexOf("匯率 45.1") >= 0 && card.indexOf("匯率 36.9") >= 0);
   // 沒勾核定：沒有落空與最壞情況。
   assert.ok(card.indexOf("落空</div>") < 0 && card.indexOf("已核定的獎學金落空") < 0);

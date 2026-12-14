@@ -34,21 +34,21 @@
     <section id="page-a" class="hidden"></section>
     <section id="page-b" class="hidden"></section>
     <section id="page-c" class="hidden" data-c-tab="overview">
-      <h2>成本、缺口、貸款</h2>
-      <p class="lede">先看「總覽」的結論；要改數字就到對應的主題，左邊是那個主題的欄位，右邊是算出來的結果。還沒查到的費用留空，不當成 0。</p>
+      <h2>留學成本、資金缺口與貸款試算</h2>
+      <p class="lede">「總覽」呈現試算結論；調整假設請至對應主題，左側為該主題的輸入項目，右側為試算結果。尚未查證的費用列為待確認，不以 0 計。</p>
       <div class="subtabs c-tabs" role="tablist" aria-label="C 頁主題">
         <button type="button" role="tab" class="subtab current" data-c-tab="overview" aria-selected="true">總覽</button>
-        <button type="button" role="tab" class="subtab" data-c-tab="cost" aria-selected="false">費用</button>
-        <button type="button" role="tab" class="subtab" data-c-tab="loan" aria-selected="false">資金與貸款</button>
-        <button type="button" role="tab" class="subtab" data-c-tab="scenario" aria-selected="false">情境</button>
-        <button type="button" role="tab" class="subtab" data-c-tab="tech" aria-selected="false">技術細節</button>
+        <button type="button" role="tab" class="subtab" data-c-tab="cost" aria-selected="false">費用明細</button>
+        <button type="button" role="tab" class="subtab" data-c-tab="loan" aria-selected="false">資金與融資</button>
+        <button type="button" role="tab" class="subtab" data-c-tab="scenario" aria-selected="false">情境分析</button>
+        <button type="button" role="tab" class="subtab" data-c-tab="tech" aria-selected="false">技術附錄</button>
       </div>
       <form class="calc" id="calc-form">
         <div class="calc-fields">
           <fieldset data-c-group="cost">
-            <legend>學程與公布費用</legend>
+            <legend>學程與官方公告費用</legend>
             <div class="field">
-              <label for="preset">示例學程</label>
+              <label for="preset">學程（示例）</label>
               <select id="preset">
                 <option value="glasgow">格拉斯哥大學 · 資料科學與人工智慧碩士（2027-28）</option>
                 <option value="edinburgh">愛丁堡大學 · 資料科學碩士（2027/8）</option>
@@ -93,9 +93,9 @@
             <details class="more">
               <summary>說明與來源</summary>
               <ul class="more-list">
-                <li>課程長度用來估 IHS，規則見 <a href="https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-student" target="_blank" rel="noopener">Appendix Student ST 25.3</a>。長度未知時 IHS 留空。</li>
-                <li>訂金付款狀態尚未確認時，待付餘額留空，不假設已付或未付。</li>
-                <li>IHS 學生年費 £776（<a href="https://www.gov.uk/healthcare-immigration-application/how-much-pay" target="_blank" rel="noopener">GOV.UK IHS</a>）；簽證費 £558（<a href="https://www.gov.uk/student-visa" target="_blank" rel="noopener">GOV.UK Student visa</a>）。</li>
+                <li>課程長度用於計算 IHS，依 <a href="https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-student" target="_blank" rel="noopener">Appendix Student ST 25.3</a>；課程長度未知時，IHS 列為待確認。</li>
+                <li>訂金付款狀態未確認前，待付餘額列為待確認，不預設已付或未付。</li>
+                <li>IHS 學生年費率 £776（<a href="https://www.gov.uk/healthcare-immigration-application/how-much-pay" target="_blank" rel="noopener">GOV.UK IHS</a>）；簽證費 £558（<a href="https://www.gov.uk/student-visa" target="_blank" rel="noopener">GOV.UK Student visa</a>）。</li>
               </ul>
             </details>
           </fieldset>
@@ -117,19 +117,19 @@
                 <input id="other-gbp" type="number" min="0" step="1" value="0" />
               </div>
               <div>
-                <label for="twd">台幣支出，如機票（TWD）</label>
+                <label for="twd">新臺幣支出（如機票，TWD）</label>
                 <input id="twd" type="number" min="0" step="1" value="55000" />
               </div>
             </div>
             <details class="more">
               <summary>說明與來源</summary>
               <ul class="more-list">
-                <li>生活費預設 1,500 是原稿示例，不是官價。簽證財力門檻（非倫敦）£1,171 × 最多 9 個月見 <a href="https://www.gov.uk/student-visa/money" target="_blank" rel="noopener">GOV.UK money</a>，不加入本列。</li>
-                <li>其他外幣支出空白不會被當成 0。填 0 只表示這次試算沒有另列。</li>
-                <li>台幣支出：原稿文字是 55,000，顯示的總成本卻對得上 60,000，兩種都還沒拍板。
+                <li>生活費預設值 £1,500 為原稿示例，非官方數字。簽證財力證明門檻（倫敦以外）為每月 £1,171、最多 9 個月，見 <a href="https://www.gov.uk/student-visa/money" target="_blank" rel="noopener">GOV.UK money</a>；該門檻不計入本項。</li>
+                <li>其他外幣支出未填時不以 0 計；填 0 表示本次試算未另列此項。</li>
+                <li>新臺幣支出：原稿文字為 55,000，但總成本與 60,000 相符，組內尚未定案。
                   <span class="row-actions">
-                    <button class="btn secondary" type="button" data-action="use-55k">改填 55,000</button>
-                    <button class="btn secondary" type="button" data-action="use-60k">改填 60,000</button>
+                    <button class="btn secondary" type="button" data-action="use-55k">套用 55,000</button>
+                    <button class="btn secondary" type="button" data-action="use-60k">套用 60,000</button>
                   </span>
                 </li>
               </ul>
@@ -156,12 +156,12 @@
               <label for="ins-src">來源 <span class="tag assumption">學生自報</span></label>
               <input id="ins-src" type="text" placeholder="校方網址，或例如「校方 2026-11-20 回信」" />
             </div>
-            <label class="check-line"><input id="ins-evidence" type="checkbox" /> 我有可追溯的零費證據</label>
+            <label class="check-line"><input id="ins-evidence" type="checkbox" /> 已取得可追溯的零費證明</label>
             <details class="more">
               <summary>說明</summary>
               <ul class="more-list">
-                <li>選「另計」或「無此費用」都要填來源：校方網址，或回信、承辦人說明與日期。標成學生自報，不是本站查證。</li>
-                <li>零費證據只在選「無此費用」時有意義；沒有來源仍不會放行。</li>
+                <li>選擇「另計」或「無此費用」時，須填寫來源（校方網址，或回函、承辦人說明及日期）。此類資料標示為學生自報，非本站查證。</li>
+                <li>零費證明僅適用於「無此費用」；未附來源者不予放行。</li>
               </ul>
             </details>
           </fieldset>
@@ -180,23 +180,23 @@
             <div class="field">
               <label for="fx-snapshot">匯率快照 <span class="tag assumption">參考價</span></label>
               <select id="fx-snapshot">
-                <option value="" selected>自己填（不鎖快照）</option>
+                <option value="" selected>自行輸入（不鎖定快照）</option>
                 <option value="fx_demo_hw2">fx_demo_hw2・2026-10-28・41.0</option>
                 <option value="fx_20261202_1000">fx_20261202_1000・2026-12-02・41.2</option>
               </select>
               <div class="src" id="fx-live-status" aria-live="polite"></div>
             </div>
             <div class="field">
-              <label for="fx-shock">情境模擬：匯率變動幅度（%）</label>
+              <label for="fx-shock">情境分析：匯率變動幅度（%）</label>
               <input id="fx-shock" type="number" min="0.1" max="99" step="0.1" value="10" />
             </div>
             <details class="more">
               <summary>說明</summary>
               <ul class="more-list">
-                <li>匯率 41.0 是試算示例，不是即時牌價。</li>
-                <li>選了快照，同一次規劃就鎖同一份匯率，情境 JSON 會帶快照編號與時間。快照數值是示意，不是當天<a href="https://rate.bot.com.tw/xrt" target="_blank" rel="noopener">臺灣銀行牌告</a>；自己改匯率就會解除快照。</li>
-                <li>預備金：換算後的合計再加這一個比例（原稿做法，尚未定案）。</li>
-                <li>情境模擬用這個幅度算英鎊升、貶兩種情況。預設 10% 是演練用的假設，不是匯率預測。</li>
+                <li>頁面開啟時自動取得當日市場參考匯率；無法取得時，以 41.0 作為試算假設。</li>
+                <li>選定快照後，同一次規劃即鎖定同一份匯率，情境 JSON 會記載快照編號與時間。示意快照並非當日<a href="https://rate.bot.com.tw/xrt" target="_blank" rel="noopener">臺灣銀行牌告</a>；手動修改匯率即解除快照。</li>
+                <li>預備金：於換算後合計金額外，另加計此比例（沿用原稿做法，尚未定案）。</li>
+                <li>情境分析以此幅度試算英鎊升值與貶值兩種情況。預設 10% 為壓力測試假設，非匯率預測。</li>
               </ul>
             </details>
           </fieldset>
@@ -226,8 +226,8 @@
             <details class="more">
               <summary>說明與來源</summary>
               <ul class="more-list">
-                <li>獎學金沒勾選就當未核定，不計入資金；核定後只扣一次。愛丁堡這個示例還沒有收錄獎學金。<a href="https://www.gla.ac.uk/scholarships/globalleadershipscholarship/" target="_blank" rel="noopener">獎學金頁</a></li>
-                <li>「其他已入帳獎學金」留空表示沒有另一筆已入帳的錢，不要把上面的減免再填一次。</li>
+                <li>未勾選者視為尚未核定，不計入資金；核定後僅扣抵一次。愛丁堡示例尚未收錄獎學金。<a href="https://www.gla.ac.uk/scholarships/globalleadershipscholarship/" target="_blank" rel="noopener">獎學金頁</a></li>
+                <li>「其他已入帳獎學金」未填表示無其他已入帳款項；上方學費減免請勿重複填列。</li>
               </ul>
             </details>
           </fieldset>
@@ -256,7 +256,7 @@
             <div class="field">
               <label for="family-income">家庭年收入（決定寬限期利息補貼）</label>
               <select id="family-income">
-                <option value="" selected>未填（保守估計，不算補貼）</option>
+                <option value="" selected>未填（審慎估計，不計補貼）</option>
                 <option value="1140000">114 萬以下：寬限期利息全額補貼</option>
                 <option value="1200000">114–120 萬：補貼一半</option>
                 <option value="2000000">120–200 萬：自付</option>
@@ -268,9 +268,9 @@
               <summary>說明與來源</summary>
               <ul class="more-list">
                 <li>利率＝郵政一年期定儲機動利率 1.685%（<a href="https://www.cna.com.tw/postwrite/chi/366531" target="_blank" rel="noopener">113/3/27 起</a>）＋加碼：寬限期內 1.4%、寬限期後 1.15%，機動計息，實際以承貸銀行公告為準。見<a href="https://ws.moe.edu.tw/001/Upload/7/relfile/6629/91840/567e02e1-900e-4d7f-b783-1001a761dc87.pdf" target="_blank" rel="noopener">教育部〈留學貸款常見問答〉第二十七題</a>，2026-12-09 查核。</li>
-                <li>碩士額度上限 120 萬元；缺口超過上限時，建議貸款只算到 120 萬，不足的部分會另外列出。學制超過 15 個月時，第一年最多撥貸 60 萬。</li>
-                <li>碩士寬限期 3 年（只繳息）、還款期 9 年。寬限期利息依家庭年收入補貼：114 萬以下全額、120 萬以下半額。</li>
-                <li>寬限期留空會先擋下來，不會偷偷當成 0；不要寬限期請填 0。改了利率或期數就變成你的假設，額度上限仍以教育部為準。不保證核貸。</li>
+                <li>碩士貸款額度上限為 120 萬元；資金缺口超過上限時，建議貸款以 120 萬元計，不足部分另行列示。學制超過 15 個月者，第一年撥貸上限為 60 萬元。</li>
+                <li>碩士寬限期 3 年（僅付息），還款期 9 年。寬限期利息依家庭年收入補貼：114 萬元以下全額補貼，120 萬元以下補貼半額。</li>
+                <li>寬限期未填時不予試算，不以 0 代入；如不適用寬限期，請填 0。調整利率或期數後即視為使用者假設，額度上限仍依教育部規定。本試算不代表核貸結果。</li>
               </ul>
             </details>
           </fieldset>

@@ -292,7 +292,7 @@ check("畫面 C 頁：金額都填了但 E 沒放行時，信封帶 hold 是 ins
 check("C 頁填了保險金額與來源（學生自報）就能放行：確定總額、核對一致、信封 ok；下一步會提醒填來源", function () {
   var app = loadApp();
   var html = app.html("c-results");
-  assert.ok(html.indexOf("兩種都要在「來源」填網址或回信日期") >= 0);
+  assert.ok(html.indexOf("兩者皆須於「來源」填寫網址或回函日期") >= 0);
   app.set("ins-flag", "extra");
   app.set("ins-amt", "500");
   html = app.html("c-results");
@@ -341,11 +341,11 @@ check("C 頁畫面拆到 modules/c/view.js；手機卡片用的欄名與寬限�
   assert.ok(appSrc.indexOf("function loanCompareCard") < 0 && appSrc.indexOf("function nextStepsCard") < 0, "C 頁畫面不在 app.js 裡");
   var app = loadApp();
   var c = app.html("c-results");
-  ["比較金額", "年利率", "寬限期每月", "攤還月付", "學生總利息", "負擔比"].forEach(function (label) {
+  ["比較金額", "年利率", "寬限期月付", "攤還月付", "學生負擔總利息", "負擔比"].forEach(function (label) {
     assert.ok(c.indexOf('data-label="' + label + '"') >= 0, label);
   });
-  assert.ok(/36 個月只繳息，約月收入 [0-9.]+%/.test(c));
-  assert.ok(c.indexOf("寬限期利息多半要由家庭先負擔") >= 0);
+  assert.ok(/36 個月僅付息，占月收入 [0-9.]+%/.test(c));
+  assert.ok(c.indexOf("寬限期利息多由家庭先行負擔") >= 0);
 });
 
 check("博士：工具層照教育部博士條件（上限 240 萬、寬限期 5 年、攤還 11 年、沒有第一年撥貸上限）", function () {

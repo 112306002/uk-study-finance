@@ -188,14 +188,14 @@ check("畫面 C 頁：KPI 不重複；下一步列出校保並可跳到欄位；
   var app = loadApp();
   var html = app.html("c-results");
   assert.ok(html.indexOf("<span>暫估總額</span>") < 0, "暫估總額和已知小計一樣，不再重複");
-  assert.ok(html.indexOf("<span>暫估缺口（不是確定值）</span>") >= 0);
+  assert.ok(html.indexOf("<span>預估缺口（非確定值）</span>") >= 0);
   assert.ok(html.indexOf("若只看已知名目") < 0);
   assert.ok(html.indexOf("<h3>下一步</h3>") >= 0);
   assert.ok(html.indexOf('data-focus="ins-flag"') >= 0);
   assert.ok(html.indexOf('data-focus="family-income"') >= 0);
   assert.ok(html.indexOf("<h3>貸款方案比較</h3>") >= 0);
   assert.ok(html.indexOf("教育部留學貸款") >= 0 && html.indexOf("一般信用貸款") >= 0);
-  assert.ok(html.indexOf("不是確定值") >= 0);
+  assert.ok(html.indexOf("非確定值") >= 0);
   assert.ok(html.indexOf("結匯申報") >= 0 && html.indexOf("不得拆單") >= 0);
   assert.ok(html.indexOf("利率 +1 個百分點") >= 0);
 });
@@ -242,7 +242,7 @@ check("C 頁主題分頁：五個主題都在；每個欄位都歸到主題；�
     assert.ok(new RegExp('data-c-pane="[^"]*\\b' + tab + '\\b').test(c), "結果少了 " + tab + " 這一塊");
   });
   // 總覽只有一句結論：待確認時講暫估、不是確定值。
-  assert.ok(/<p class="c-answer">暫估還差 NT\$[0-9,]+，不是確定值/.test(c));
+  assert.ok(/<p class="c-answer">預估資金缺口 NT\$[0-9,]+（非確定值）/.test(c));
   // 切分頁不會出錯，也不會重算出不同的結果。
   app.dispatch("click", { "data-c-tab": "loan" });
   assert.strictEqual(app.html("c-results"), c);

@@ -146,15 +146,15 @@
   function currentCase() {
     var programme = readProgramme();
     if (programme._tuitionBlank || programme._depositBlank) {
-      return { ok: false, error: "學費或訂金留空時先不算，避免把空白當成 0，也不會默默改用公告價。要用公告價請重新選一次學程。", programme: programme };
+      return { ok: false, error: "學費或訂金未填，暫不試算；空白不以 0 計，亦不自動改用公告價。如需採用公告價，請重新選擇學程。", programme: programme };
     }
     var reserveInput = numOrNull($("reserve").value);
     if (reserveInput !== null && reserveInput < 0) {
-      return { ok: false, error: "預備金比例不能是負數。不留預備金請填 0。", programme: programme };
+      return { ok: false, error: "預備金比例不得為負數；如不提列預備金，請填 0。", programme: programme };
     }
     var termInput = numOrNull($("term").value);
     if (termInput !== null && termInput <= 0) {
-      return { ok: false, error: "攤還期數必須大於 0。0 期或負數算不出月付。", programme: programme };
+      return { ok: false, error: "攤還期數須大於 0；期數為 0 或負數時無法計算月付。", programme: programme };
     }
     var published = A.buildStudentPlan({
       programme: programme,
@@ -180,13 +180,13 @@
       depositAssumption: programme._depositEdited,
     });
     if (numOrNull($("fx").value) === null || numOrNull($("reserve").value) === null) {
-      return { ok: false, error: "匯率或預備金留空時先不算，避免把空白當成 0。", programme: programme };
+      return { ok: false, error: "匯率或預備金未填，暫不試算；空白不以 0 計。", programme: programme };
     }
     if (numOrNull($("savings").value) === null || numOrNull($("family").value) === null || numOrNull($("grace").value) === null) {
-      return { ok: false, error: "自備款、家庭支援或寬限期留空時先不算。若這次假設是 0，請填 0。", programme: programme };
+      return { ok: false, error: "自備款、家庭支援或寬限期未填，暫不試算；如假設為 0，請填 0。", programme: programme };
     }
     if (programme.tuition.amount == null || programme.deposit.amount == null) {
-      return { ok: false, error: "學費或訂金留空時先不算，避免把空白當成 0。", programme: programme };
+      return { ok: false, error: "學費或訂金未填，暫不試算；空白不以 0 計。", programme: programme };
     }
     if (!published || !published.ok || !published.plan || published.plan.ok === false) {
       return { ok: false, error: (published && published.plan && published.plan.error) || (published && published.error) || "這份方案還不能算。", programme: programme };
@@ -816,7 +816,7 @@
   function loadLiveFx() {
     var status = $("fx-live-status");
     if (!status || !window.CFxLive || typeof window.fetch !== "function") return;
-    status.textContent = "正在抓今天的匯率參考價…";
+    status.textContent = "正在取得當日市場參考匯率…";
     window.CFxLive.fetchLatest(window.fetch.bind(window)).then(function (r) {
       if (!r.ok) {
         status.textContent = r.error + "（目前匯率 " + $("fx").value + "）";
@@ -836,9 +836,9 @@
         applyFxSnapshot();
         render();
       }
-      status.innerHTML = "今天的市場參考價 1 英鎊 ≈ " + esc(snap.rate) + " 台幣（" + link(snap.sourceUrl, snap.provider) + "，" +
-        esc(snap.asOf.slice(0, 16).replace("T", " ")) + " UTC）。這是市場中間價，不是銀行賣出價，實際換匯通常較貴。" +
-        (applied ? "已自動套用。" : "你已自己填匯率，沒有覆蓋；要用的話從上面選「今天」。");
+      status.innerHTML = "當日市場參考匯率：1 英鎊 ≈ " + esc(snap.rate) + " 新臺幣（" + link(snap.sourceUrl, snap.provider) + "，" +
+        esc(snap.asOf.slice(0, 16).replace("T", " ")) + " UTC）。此為市場中間價，非銀行賣出匯率；實際結匯成本通常較高。" +
+        (applied ? "已自動套用。" : "已保留手動輸入的匯率；如需採用，請於上方選擇「今天」。");
     });
   }
 

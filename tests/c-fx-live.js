@@ -113,9 +113,9 @@ check("C 頁匯率說明：今天的快照寫市場參考價與來源，不寫�
       link: function (u, l) { return '<a href="' + u + '">' + l + "</a>"; },
       money: String, numOrNull: Number,
     }).fxLine({ fxRate: r.snapshot.rate, fxSnapshot: r.snapshot });
-    assert.ok(html.indexOf("今天的市場參考價") >= 0);
+    assert.ok(html.indexOf("當日市場參考匯率") >= 0);
     assert.ok(html.indexOf("ExchangeRate-API") >= 0);
-    assert.ok(html.indexOf("不是銀行賣出價") >= 0);
+    assert.ok(html.indexOf("非銀行賣出匯率") >= 0);
   });
 });
 
