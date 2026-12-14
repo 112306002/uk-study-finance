@@ -33,12 +33,19 @@
     </section>
     <section id="page-a" class="hidden"></section>
     <section id="page-b" class="hidden"></section>
-    <section id="page-c" class="hidden">
+    <section id="page-c" class="hidden" data-c-tab="overview">
       <h2>成本、缺口、貸款</h2>
-      <p class="lede">左邊填條件，右邊即時算出總成本、資金缺口與貸款。還沒查到的費用留空，不當成 0。</p>
+      <p class="lede">先看「總覽」的結論；要改數字就到對應的主題，左邊是那個主題的欄位，右邊是算出來的結果。還沒查到的費用留空，不當成 0。</p>
+      <div class="subtabs c-tabs" role="tablist" aria-label="C 頁主題">
+        <button type="button" role="tab" class="subtab current" data-c-tab="overview" aria-selected="true">總覽</button>
+        <button type="button" role="tab" class="subtab" data-c-tab="cost" aria-selected="false">費用</button>
+        <button type="button" role="tab" class="subtab" data-c-tab="loan" aria-selected="false">資金與貸款</button>
+        <button type="button" role="tab" class="subtab" data-c-tab="scenario" aria-selected="false">情境</button>
+        <button type="button" role="tab" class="subtab" data-c-tab="tech" aria-selected="false">技術細節</button>
+      </div>
       <form class="calc" id="calc-form">
-        <div>
-          <fieldset>
+        <div class="calc-fields">
+          <fieldset data-c-group="cost">
             <legend>學程與公布費用</legend>
             <div class="field">
               <label for="preset">示例學程</label>
@@ -92,7 +99,7 @@
               </ul>
             </details>
           </fieldset>
-          <fieldset>
+          <fieldset data-c-group="cost">
             <legend>生活費與其他支出 <span class="tag assumption">假設</span></legend>
             <div class="field row">
               <div>
@@ -128,7 +135,7 @@
               </ul>
             </details>
           </fieldset>
-          <fieldset>
+          <fieldset data-c-group="cost">
             <legend>校方強制保險</legend>
             <div class="field row">
               <div>
@@ -158,7 +165,7 @@
               </ul>
             </details>
           </fieldset>
-          <fieldset>
+          <fieldset data-c-group="cost scenario">
             <legend>匯率與預備金 <span class="tag assumption">假設</span></legend>
             <div class="field row">
               <div>
@@ -193,7 +200,7 @@
               </ul>
             </details>
           </fieldset>
-          <fieldset>
+          <fieldset data-c-group="loan scenario">
             <legend>資金</legend>
             <label class="check-line"><input id="awarded" type="checkbox" /> 格拉斯哥 Global Leadership Scholarship 已核定（£10,000 學費減免）</label>
             <div class="field row">
@@ -224,7 +231,7 @@
               </ul>
             </details>
           </fieldset>
-          <fieldset>
+          <fieldset data-c-group="loan">
             <legend>貸款 <span class="tag sourced">教育部留學貸款・碩士</span></legend>
             <div class="field row">
               <div>

@@ -224,5 +224,42 @@ check("畫面 C 頁：選匯率快照會換匯率並寫進 JSON；自己改匯�
   assert.ok(app.html("c-results").indexOf("沒有鎖快照") >= 0);
 });
 
+check("C 頁主題分頁：五個主題都在；每個欄位都歸到主題；結果分成五塊", function () {
+  var fs = require("fs");
+  var path = require("path");
+  var html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  var page = html.slice(html.indexOf('<section id="page-c"'), html.indexOf("</section>", html.indexOf('<section id="page-c"')));
+  ["overview", "cost", "loan", "scenario", "tech"].forEach(function (tab) {
+    assert.ok(page.indexOf('data-c-tab="' + tab + '"') >= 0, "少了分頁 " + tab);
+  });
+  assert.ok(/<section id="page-c"[^>]*data-c-tab="overview"/.test(page), "預設開在總覽");
+  var fieldsets = page.match(/<fieldset[^>]*>/g) || [];
+  assert.strictEqual(fieldsets.length, 6);
+  fieldsets.forEach(function (tag) { assert.ok(/data-c-group="[a-z ]+"/.test(tag), tag + " 沒有歸到主題"); });
+  var app = loadApp();
+  var c = app.html("c-results");
+  ["overview", "cost", "loan", "scenario", "tech"].forEach(function (tab) {
+    assert.ok(new RegExp('data-c-pane="[^"]*\\b' + tab + '\\b').test(c), "結果少了 " + tab + " 這一塊");
+  });
+  // 總覽只有一句結論：待確認時講暫估、不是確定值。
+  assert.ok(/<p class="c-answer">暫估還差 NT\$[0-9,]+，不是確定值/.test(c));
+  // 切分頁不會出錯，也不會重算出不同的結果。
+  app.dispatch("click", { "data-c-tab": "loan" });
+  assert.strictEqual(app.html("c-results"), c);
+});
+
+check("C 頁總覽：E 沒放行時結論不寫確定值；放行後寫確定總額與缺口", function () {
+  var app = loadApp();
+  app.set("ins-flag", "extra");
+  app.set("ins-amt", "500");
+  var blocked = /<p class="c-answer">([^<]*)/.exec(app.html("c-results"))[1];
+  assert.ok(blocked.indexOf("確定總額") < 0, blocked);
+  app.set("ins-src", "校方 2026-11-20 回信");
+  var c = app.html("c-results");
+  var answer = /<p class="c-answer">([^<]*)/.exec(c)[1];
+  var total = /<span>確定總額<\/span><strong>([^<]*)/.exec(c)[1];
+  assert.ok(answer.indexOf("確定總額 " + total) === 0, answer);
+});
+
 if (process.exitCode) console.error("\nC agent_c port tests failed.");
 else console.log("\nAll " + passed + " C agent_c port tests passed.");

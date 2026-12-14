@@ -105,7 +105,7 @@ check("分頁：引導流程排第一個且預設開啟，原有五個分頁都�
   assert.ok(/data-page="g" aria-current="page"/.test(nav));
   assert.ok(/<section id="page-g">/.test(html), "引導流程頁預設不隱藏");
   ["a", "b", "c", "d", "e"].forEach(function (p) {
-    assert.ok(new RegExp('<section id="page-' + p + '" class="hidden">').test(html), "page-" + p + " 預設隱藏");
+    assert.ok(new RegExp('<section id="page-' + p + '" class="hidden"[^>]*>').test(html), "page-" + p + " 預設隱藏");
   });
   assert.ok(!/https?:\/\/[^"]+\.(js|css)"/.test(html), "不載入外部腳本或樣式");
   var ui = open();

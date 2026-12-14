@@ -372,20 +372,46 @@
       var shown = scenarioForDisplay(scenario, summary, review);
       var cRun = cEnvelope(model);
       var jsonTitle = shown === scenario ? "交給 A 的情境 JSON" : "情境 JSON（E 還沒放行，確定值先遮成 null）";
-      $("c-results").innerHTML = banner + rejectedNote + loanNotes +
+      // 主題分頁：每段結果標上 data-c-pane，切分頁只靠 CSS 顯示／隱藏，不重算。
+      function pane(ids, html) { return '<div data-c-pane="' + ids + '">' + html + "</div>"; }
+      function goTab(tab, text) { return '<button type="button" class="btn secondary" data-c-tab="' + tab + '">' + esc(text) + "</button>"; }
+      var answer;
+      if (summary.complete) {
+        answer = summary.confirmed_gap_twd > 0
+          ? "確定總額 " + money(summary.final_total_twd) + "，扣掉可用資金還差 " + money(summary.confirmed_gap_twd) + "。" +
+            (summary.monthly_payment_twd !== null ? "建議借 " + money(summary.loan_amount_twd) + "，攤還期每月約 " + money(summary.monthly_payment_twd) + "。" : "")
+          : "確定總額 " + money(summary.final_total_twd) + "，可用資金夠用，不需要貸款。";
+      } else if (scenario.complete) {
+        answer = "金額都填了，但 E 審查還沒通過，確定值先不顯示。";
+      } else if (summary.reference_only) {
+        answer = "暫估還差 " + money(summary.reference_only.gap) + "，不是確定值；補齊待確認的費用後才算得出確定值。";
+      } else {
+        answer = "還有待確認的費用，確定值先空著。";
+      }
+      var overview =
+        '<article class="card"><p class="c-answer">' + answer + "</p>" +
+        '<div class="c-more">' + goTab("cost", "看費用明細") + goTab("loan", "看貸款比較") + goTab("scenario", "看情境模擬") + "</div></article>" +
         '<div class="kpis"><div class="kpi"><span>已知小計</span><strong>' + money(summary.known_subtotal_twd) + "</strong></div>" +
         '<div class="kpi alt"><span>確定總額</span><strong>' + (summary.final_total_twd === null ? "尚未確定" : money(summary.final_total_twd)) + "</strong></div>" +
         '<div class="kpi alt"><span>確定缺口</span><strong>' + (summary.confirmed_gap_twd === null ? "尚未確定" : money(summary.confirmed_gap_twd)) + "</strong></div>" +
         '<div class="kpi warn"><span>' + lastLabel + "</span><strong>" + lastValue + "</strong></div></div>" +
-        nextStepsCard(model) +
-        '<article class="card"><h3>費用明細</h3><p class="fine">' + esc(depositLine) + "</p>" + fxLine(plan) + settlementLine(plan, programme) + loanLine + feeTable(plan) + "</article>" +
-        loanCompareCard(model) +
-        scenarioSection(model) +
-        provenanceCard(model, cRun) +
-        '<details class="card more-card"><summary>' + jsonTitle + '</summary><pre class="json">' + esc(JSON.stringify(shown, null, 2)) + "</pre></details>" +
-        '<details class="card more-card"><summary>共用信封 c_result（' + esc(cRun.state) + (cRun.envelope ? "・" + esc(cRun.envelope.status) : "") + '）</summary><pre class="json">' +
-        esc(JSON.stringify(cRun.envelope || cRun, null, 2)) + "</pre></details>" +
-        '<details class="card more-card"><summary>IHS 怎麼算</summary><p class="fine">' + esc(ihs.reason || "") + "</p></details>";
+        nextStepsCard(model);
+      $("c-results").innerHTML =
+        // 總覽已經有一句結論，頂端提醒只在 E 擋下（有原因要讀）時才放；其他主題照常放。
+        pane((scenario.complete && !summary.complete ? "overview " : "") + "cost loan scenario", banner) +
+        pane("overview cost", rejectedNote) +
+        pane("overview loan", loanNotes) +
+        pane("overview", overview) +
+        pane("cost", '<article class="card"><h3>費用明細</h3><p class="fine">' + esc(depositLine) + "</p>" + fxLine(plan) + settlementLine(plan, programme) + feeTable(plan) + "</article>") +
+        pane("loan", (loanLine ? '<article class="card"><h3>目前的貸款</h3>' + loanLine + "</article>" : "") + loanCompareCard(model)) +
+        pane("scenario", scenarioSection(model)) +
+        pane("tech",
+          '<p class="fine">給組員與評分看的：每個數字的計算出處、交給 A 的 JSON、共用信封，以及 IHS 的算法。</p>' +
+          provenanceCard(model, cRun) +
+          '<details class="card more-card"><summary>' + jsonTitle + '</summary><pre class="json">' + esc(JSON.stringify(shown, null, 2)) + "</pre></details>" +
+          '<details class="card more-card"><summary>共用信封 c_result（' + esc(cRun.state) + (cRun.envelope ? "・" + esc(cRun.envelope.status) : "") + '）</summary><pre class="json">' +
+          esc(JSON.stringify(cRun.envelope || cRun, null, 2)) + "</pre></details>" +
+          '<details class="card more-card"><summary>IHS 怎麼算</summary><p class="fine">' + esc(ihs.reason || "") + "</p></details>");
       $("tuition-src").innerHTML = programme && programme._tuitionEdited
         ? "你改過學費，這格改標假設，不再掛校方公布價。"
         : "來源：" + link(programme.tuition.source.url, programme.tuition.source.label) + "。";

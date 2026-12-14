@@ -54,6 +54,20 @@
     return null;
   }
 
+  // C 頁主題分頁：只改 #page-c 的 data-c-tab，CSS 負責顯示哪些欄位與結果。
+  var C_TABS = ["overview", "cost", "loan", "scenario", "tech"];
+  var cTab = "overview";
+  function showCTab(name) {
+    if (C_TABS.indexOf(name) < 0) return;
+    cTab = name;
+    $("page-c").setAttribute("data-c-tab", name);
+    document.querySelectorAll(".c-tabs [data-c-tab]").forEach(function (btn) {
+      var on = btn.getAttribute("data-c-tab") === name;
+      btn.classList.toggle("current", on);
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+    });
+  }
+
   var currentPage = null;
   function showPage(name) {
     if (pages.indexOf(name) < 0) name = "g";
@@ -734,11 +748,19 @@
     if (focusBtn) {
       var target = $(focusBtn.getAttribute("data-focus"));
       if (target) {
+        // 欄位在別的主題分頁時，先切到那一頁。
+        var group = target.closest && target.closest("fieldset[data-c-group]");
+        if (group) showCTab(group.getAttribute("data-c-group").split(" ")[0]);
         var box = target.closest("details");
         if (box) box.open = true;
         target.scrollIntoView({ behavior: "smooth", block: "center" });
         target.focus({ preventScroll: true });
       }
+      return;
+    }
+    var cTabBtn = event.target.closest("[data-c-tab]");
+    if (cTabBtn && cTabBtn.getAttribute("data-c-tab")) {
+      showCTab(cTabBtn.getAttribute("data-c-tab"));
       return;
     }
     var pageBtn = event.target.closest("[data-page]");

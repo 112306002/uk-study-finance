@@ -187,6 +187,23 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 /* 左邊表單固定寬度，右邊結果吃剩下的空間；右邊的寬表格在自己的捲動框裡，不能把左邊擠扁。 */
 form.calc { display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); gap: 26px; align-items: start; }
 form.calc > .results { min-width: 0; }
+
+/* C 頁主題分頁：每個主題只顯示自己的欄位（data-c-group）和結果（data-c-pane）；總覽與技術細節不顯示欄位、結果佔滿寬 */
+#page-c fieldset[data-c-group] { display: none; }
+#page-c[data-c-tab="cost"] fieldset[data-c-group~="cost"],
+#page-c[data-c-tab="loan"] fieldset[data-c-group~="loan"],
+#page-c[data-c-tab="scenario"] fieldset[data-c-group~="scenario"] { display: block; }
+#page-c[data-c-tab="overview"] .calc-fields, #page-c[data-c-tab="tech"] .calc-fields { display: none; }
+#page-c[data-c-tab="overview"] form.calc, #page-c[data-c-tab="tech"] form.calc { grid-template-columns: minmax(0, 1fr); }
+#page-c [data-c-pane] { display: none; }
+#page-c[data-c-tab="overview"] [data-c-pane~="overview"],
+#page-c[data-c-tab="cost"] [data-c-pane~="cost"],
+#page-c[data-c-tab="loan"] [data-c-pane~="loan"],
+#page-c[data-c-tab="scenario"] [data-c-pane~="scenario"],
+#page-c[data-c-tab="tech"] [data-c-pane~="tech"] { display: block; }
+.c-answer { font-size: 17px; font-weight: 700; line-height: 1.6; margin: 0; }
+.c-answer + .fine { margin-top: 6px; }
+.c-more { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 fieldset {
   border: var(--b); border-radius: var(--r-lg); background: var(--card); box-shadow: var(--sh);
   padding: 16px 20px 18px; margin: 0 0 24px; min-width: 0;
