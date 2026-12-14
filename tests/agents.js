@@ -410,15 +410,26 @@ check("網站：有「AI 助理（試作）」分頁，載入時就寫明「不�
   var app = loadApp();
   var page = app.html("ai-root");
   assert.ok(has(page, "目前為規則模板，不是即時 AI；數字全部來自模組計算。"));
-  assert.ok(has(page, 'data-ai-action="run-demo"'));
-  assert.ok(!has(page, "data-ai-agent="), "還沒按執行前不該有結果卡片");
-  // 切到這一頁不會出錯，網址也切到 #ai。
+  assert.ok(has(page, 'data-ai-source="demo"'));
+  assert.ok(has(page, 'data-ai-source="guided"'));
+  assert.ok(has(page, 'data-ai-source="c"'));
+  assert.ok(!has(page, "data-ai-agent="), "還沒打開這一頁前不該有結果卡片");
+});
+
+check("網站：打開 AI 助理分頁就自動跑五個 agent，不用按按鈕", function () {
+  var app = loadApp();
   app.dispatch("click", { "data-page": "ai" });
+  var page = app.html("ai-root");
+  assert.strictEqual((page.match(/data-ai-agent="/g) || []).length, 5);
+  assert.ok(has(page, "自動執行"));
+  // 引導流程還沒選學程，預設用 C 頁表單。
+  assert.ok(has(page, 'data-ai-current="c"'));
+  assert.ok(has(page, "這次不比月付上限"));
 });
 
 check("網站：按下執行後顯示協調者與五張 agent 卡片，數字和 Node 版相同", function () {
   var app = loadApp();
-  app.dispatch("click", { "data-ai-action": "run-demo" });
+  app.dispatch("click", { "data-ai-source": "demo" });
   var page = app.html("ai-root");
   ["profile", "programme", "cost", "finance", "compliance"].forEach(function (id) {
     assert.ok(has(page, 'data-ai-agent="' + id + '"'), "少了 " + id + " 的卡片");
@@ -431,13 +442,52 @@ check("網站：按下執行後顯示協調者與五張 agent 卡片，數字和
   var node = Coordinator.runSync(Coordinator.demoCase());
   assert.ok(has(page, Base.twd(byModule(node, "C").data.plans.glasgow.plan.finalTotal)));
   // 用引導流程目前的資料（還是空的）執行：只列出還缺什麼，不出現任何確定金額。
-  app.dispatch("click", { "data-ai-action": "run-guided" });
+  app.dispatch("click", { "data-ai-source": "guided" });
   var empty = app.html("ai-root");
   assert.ok(has(empty, NOT_FINAL));
   assert.ok(has(empty, "不能留空"));
   assert.ok(!has(empty, "總成本 NT$"));
-  app.dispatch("click", { "data-ai-action": "clear" });
-  assert.ok(!has(app.html("ai-root"), "data-ai-agent="));
+});
+
+check("網站：AI 助理用 C 頁表單時，確定總額與 C 頁一致；C 頁改了，再打開就重算", function () {
+  var app = loadApp();
+  app.set("ins-flag", "extra");
+  app.set("ins-amt", "500");
+  app.set("ins-src", "校方 2026-11-20 回信");
+  var c = app.html("c-results");
+  var total = /<span>確定總額<\/span><strong>([^<]*)/.exec(c);
+  assert.ok(total, "C 頁應該已經放行確定總額");
+  app.dispatch("click", { "data-page": "ai" });
+  var ctl = app.sandbox.AgentUI.controller;
+  assert.strictEqual(ctl.view.current, "c");
+  var cost = ctl.view.result.agents.filter(function (r) { return r.module === "C"; })[0];
+  var plan = cost.data.plans.glasgow;
+  assert.strictEqual(plan.released, true);
+  assert.strictEqual(Base.twd(plan.plan.finalTotal), total[1]);
+  // 回 C 頁改學費，再打開 AI 助理：自動用新的數字。
+  app.dispatch("click", { "data-page": "c" });
+  app.set("tuition", "40000");
+  var total2 = /<span>確定總額<\/span><strong>([^<]*)/.exec(app.html("c-results"))[1];
+  assert.notStrictEqual(total2, total[1]);
+  app.dispatch("click", { "data-page": "ai" });
+  var plan2 = ctl.view.result.agents.filter(function (r) { return r.module === "C"; })[0].data.plans.glasgow;
+  assert.strictEqual(Base.twd(plan2.plan.finalTotal), total2);
+});
+
+check("網站：AI 助理沒特別選來源時，用最近改過的那一份；自己選了就照選的", function () {
+  var app = loadApp();
+  var ctl = app.sandbox.AgentUI.controller;
+  app.dispatch("change", { "data-g-field": "savings" }, { value: "100" });
+  app.dispatch("click", { "data-page": "ai" });
+  assert.strictEqual(ctl.view.current, "guided");
+  app.set("savings", "600000");
+  app.dispatch("click", { "data-page": "ai" });
+  assert.strictEqual(ctl.view.current, "c");
+  app.dispatch("click", { "data-ai-source": "demo" });
+  assert.strictEqual(ctl.view.current, "demo");
+  app.set("savings", "700000");
+  app.dispatch("click", { "data-page": "ai" });
+  assert.strictEqual(ctl.view.current, "demo", "自己選的來源不會被覆蓋");
 });
 
 check("網站只用 rule provider，不呼叫任何外部 API", function () {
@@ -447,7 +497,7 @@ check("網站只用 rule provider，不呼叫任何外部 API", function () {
   assert.strictEqual(typeof box.fetch, "undefined");
   assert.strictEqual(typeof box.XMLHttpRequest, "undefined");
   // 沒有任何連線能力的沙盒裡，整頁照樣跑完。
-  app.dispatch("click", { "data-ai-action": "run-demo" });
+  app.dispatch("click", { "data-ai-source": "demo" });
   assert.strictEqual(box.AgentUI.controller.view.result.provider, "rule");
   assert.strictEqual(box.AgentUI.controller.view.result.ok, true);
   // 另外兩個 provider 在瀏覽器裡一律丟錯。

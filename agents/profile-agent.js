@@ -32,6 +32,14 @@
 
   /** 跟引導流程 evaluate 相同的輸入，交給 A.buildStudentPlan。 */
   function publish(state, key, v) {
+    // 從 C 頁帶來的資料：頁面已經用 C 頁表單算好快照（含改過的學費、已付訂金、月收入、寬限期等），直接沿用，
+    // 讓 AI 助理的數字跟 C 頁一致。
+    if (state.prebuilt && state.prebuilt[key]) {
+      var pre = Base.clone(state.prebuilt[key]);
+      if (pre.year_mismatch === undefined) pre.year_mismatch = false;
+      pre.awarded_school_scholarships = pre.awarded_school_scholarships || [];
+      return pre;
+    }
     var programme = B.buildOutput(key);
     if (!programme || !programme.tuition || programme.tuition.amount == null) {
       return { ok: false, error: "這個學程還不能試算。", programme: programme ? { school_name_zh: programme.school_name_zh } : null };
@@ -79,7 +87,7 @@
   function compute(ctx) {
     var state = (ctx && ctx.state) || {};
     var selected = (state.selected || []).slice();
-    var checked = G.validateProfile(state.profile || {});
+    var checked = G.validateProfile(state.profile || {}, { optional: state.optionalFields || [] });
     var v = checked.values;
     var data = {
       demo: !!state.demo,
@@ -110,7 +118,7 @@
       "假設（可以改，不是官方數字）：匯率假設 " + Base.num(v.fxRate) + "（一英鎊換多少台幣）、預備金 " + Base.pct(v.reservePct) +
       "、每月生活費 " + gbp(v.livingMonthly) + "、生活費 " + Base.num(v.livingMonths) + " 個月、其他外幣支出 " + gbp(v.otherGbp) +
       "、台幣支出 " + twd(v.twdExpenses) + "、貸款年利率 " + Base.pct(v.ratePct) + "、攤還 " + Base.num(v.termMonths) +
-      " 期、可接受的每月還款上限 " + twd(v.monthlyCap) + "。"
+      " 期、可接受的每月還款上限 " + (v.monthlyCap === null ? "未填（不比月付上限）" : twd(v.monthlyCap)) + "。"
     );
 
     if (!selected.length) {

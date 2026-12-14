@@ -54,8 +54,10 @@
     return null;
   }
 
+  var currentPage = null;
   function showPage(name) {
     if (pages.indexOf(name) < 0) name = "g";
+    currentPage = name;
     pages.forEach(function (page) {
       $("page-" + page).classList.toggle("hidden", page !== name);
     });
@@ -618,7 +620,79 @@
     renderC(model);
     renderD(model);
     renderE(model);
+    // AI 助理分頁：打開時（或開著時資料變了）自動用最新資料重跑五個 agent。
+    if (currentPage === "ai" && window.AgentUI && window.AgentUI.controller) window.AgentUI.controller.show();
   }
+
+  function round6(n) { return n === null ? "" : String(Math.round(n * 1e6) / 1e6); }
+  function fieldText(id) { return String($(id).value == null ? "" : $(id).value).trim(); }
+
+  // C 頁表單 → 協調者的輸入。快照直接用 C 頁算好的那一份，數字才會跟 C 頁一致；
+  // 個人資料欄位照 C 頁的值填，C 頁沒有的欄位寫進 notes，不默默補 0。
+  function cPageAgentState() {
+    var G = window.GuidedFlow;
+    var model = currentCase();
+    var key = $("preset").value;
+    var programme = model.programme || B.buildOutput(key) || {};
+    var state = G.createState();
+    var reserve = numOrNull($("reserve").value);
+    var rate = numOrNull($("rate").value);
+    var awarded = $("awarded").checked && programme.scholarships && programme.scholarships.length ? programme.scholarships[0] : null;
+    state.selected = [key];
+    state.optionalFields = ["monthlyCap"];
+    Object.assign(state.profile, {
+      intakeYear: String(parseInt(String(programme.intake || ""), 10) || ""),
+      courseMonths: fieldText("course-months"),
+      savings: fieldText("savings"),
+      family: fieldText("family"),
+      awardedTwd: "",
+      otherScholarshipTwd: fieldText("scholarship"),
+      fxRate: fieldText("fx"),
+      fxSnapshotId: $("fx-snapshot").value,
+      fxShockPct: fieldText("fx-shock"),
+      monthlyCap: "",
+      livingMonthly: fieldText("living-m"),
+      livingMonths: fieldText("living-months"),
+      otherGbp: fieldText("other-gbp"),
+      twdExpenses: fieldText("twd"),
+      reservePct: reserve === null ? "" : round6(reserve * 100),
+      ratePct: rate === null ? "" : round6(rate * 100),
+      termMonths: fieldText("term"),
+    });
+    if (awarded) { state.awards[key] = {}; state.awards[key][awarded.id] = true; }
+    var pre;
+    if (model.ok) {
+      pre = model.published;
+      pre.awarded_school_scholarships = awarded ? [{ id: awarded.id, name: awarded.name, amount_gbp: awarded.amount_gbp }] : [];
+    } else {
+      pre = { ok: false, error: model.error, programme: { school_name_zh: programme.school_name_zh } };
+    }
+    state.prebuilt = {};
+    state.prebuilt[key] = pre;
+    return {
+      state: state,
+      notes: [
+        "用 C 頁目前的學程與欄位；費用、資金、貸款條件、月收入都跟 C 頁一樣。",
+        "C 頁沒有「可接受的每月還款上限」，這次不比月付上限；還款負擔看 C 頁的月收入與負擔比燈號。",
+      ],
+    };
+  }
+  if (window.AgentUI && window.AgentUI.controller) window.AgentUI.controller.useCPage(cPageAgentState);
+
+  // 記下最近改的是哪一份資料，AI 助理沒有特別選來源時就用那一份。
+  function markEdited(source) {
+    if (window.AgentUI && window.AgentUI.controller) window.AgentUI.controller.markEdited(source);
+  }
+  ["input", "change", "click"].forEach(function (type) {
+    document.addEventListener(type, function (event) {
+      var t = event.target;
+      if (!t || !t.getAttribute) return;
+      var hit = ["data-g-field", "data-g-action", "data-g-programme", "data-g-award", "data-g-choice", "data-g-pending-field"].some(function (a) {
+        return t.getAttribute(a) !== null || (t.closest && t.closest("[" + a + "]"));
+      });
+      if (hit) markEdited("guided");
+    });
+  });
 
   $("calc-form").addEventListener("submit", function (event) { event.preventDefault(); });
 
@@ -679,12 +753,14 @@
   ["preset", "tuition", "deposit", "course-months", "deposit-paid", "living-m", "living-months", "other-gbp", "twd", "ins-flag", "ins-amt", "ins-src", "ins-evidence", "fx", "reserve", "fx-shock", "awarded", "savings", "family", "scholarship", "income", "rate", "grace-rate", "term", "grace", "family-income", "siblings", "fx-snapshot"].forEach(function (id) {
     var el = $(id);
     el.addEventListener("input", function () {
+      markEdited("c");
       if (id === "fx" || id === "fx-snapshot") fxTouched = true;
       if (id === "fx") syncFxSnapshot();
       if (id === "fx-snapshot") applyFxSnapshot();
       render();
     });
     el.addEventListener("change", function () {
+      markEdited("c");
       if (id === "preset") applyOfficialNumbers();
       if (id === "fx" || id === "fx-snapshot") fxTouched = true;
       if (id === "fx") syncFxSnapshot();
