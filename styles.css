@@ -482,11 +482,13 @@ details.more-card[open] > summary { margin-bottom: 10px; }
     margin: 0 0 12px; padding: 10px 12px; background: var(--card);
     border: var(--b-thin); border-radius: var(--r-md); box-shadow: var(--sh-sm);
   }
-  .loan-table td {
-    display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
-    padding: 5px 0; border: 0; border-bottom: 1px dashed var(--line); text-align: right;
+  /* 選擇器寫成 .loan-table tbody tr td：要蓋過全站「tbody tr:last-child td 不畫底線」，不然最後一張卡（最後一列）會沒有分隔線 */
+  .loan-table tbody tr td {
+    display: flex; justify-content: space-between; align-items: baseline; column-gap: 12px; row-gap: 0;
+    padding: 7px 0; border: 0; border-bottom: 1px dashed var(--line); text-align: right;
   }
-  .loan-table td:last-child { border-bottom: 0; }
+  .loan-table tbody tr td:last-child { border-bottom: 0; }
+  .loan-table tbody tr td > div.src { margin-top: 1px; line-height: 1.45; }
   .loan-table td::before { content: attr(data-label); flex: none; font-weight: 800; font-size: 12px; color: var(--ink-2); text-align: left; }
   .loan-table td > * { text-align: right; }
   .loan-table td.lt-rank { display: none; }
@@ -497,8 +499,14 @@ details.more-card[open] > summary { margin-bottom: 10px; }
   .loan-table tbody tr:hover td { background: transparent; }
 }
 @container loan (min-width: 520px) and (max-width: 760px) {
-  .loan-table tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+  /* 兩張卡等高；右下留空間，卡片的錯位陰影才不會被捲動框切掉 */
+  .loan-table tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: stretch; padding: 0 6px 6px 0; }
   .loan-table tr { margin: 0; }
+  /* 兩張卡同一欄位對齊在同一高度（方案名＋6 個欄位＝7 列）；不支援 subgrid 的瀏覽器照常各自排 */
+  @supports (grid-template-rows: subgrid) {
+    .loan-table tbody tr { display: grid; grid-row: span 7; grid-template-rows: subgrid; row-gap: 0; }
+    .loan-table tbody tr td { align-items: start; }
+  }
 }
 .lt-rank-badge { display: none; }
 @container loan (max-width: 760px) {
