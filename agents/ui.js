@@ -28,6 +28,14 @@
     return String(text || "").split("\n").map(function (line) { return "<p>" + esc(line) + "</p>"; }).join("");
   }
 
+  // 卡片平常只看第一段重點；其餘說明收進「完整說明」。
+  function summaryHtml(text) {
+    var lines = String(text || "").split("\n").filter(function (line) { return line.trim(); });
+    if (lines.length <= 1) return paragraphs(lines.join("\n"));
+    return paragraphs(lines[0]) +
+      '<details class="say"><summary>完整說明（' + lines.length + ' 段）</summary><div class="say-body">' + paragraphs(lines.slice(1).join("\n")) + "</div></details>";
+  }
+
   function sourceItem(source) {
     var label = esc(source.label);
     var body = source.url
@@ -52,7 +60,7 @@
     return '<article class="card ai-card" data-ai-agent="' + esc(result.agent) + '">' +
       "<h3>" + esc(result.title) + ' <span class="tag">' + esc(result.module) + " 模組</span>" +
       ' <span class="tag assumption">說明：規則模板</span></h3>' + rejected +
-      '<div class="ai-summary">' + paragraphs(result.summary) + "</div>" +
+      '<div class="ai-summary">' + summaryHtml(result.summary) + "</div>" +
       "<h4>待確認</h4>" + pending + sources +
       '<details><summary>模組原始輸出（data）</summary><pre class="ai-data">' + esc(JSON.stringify(result.data, null, 2)) + "</pre></details>" +
       "</article>";
@@ -71,8 +79,8 @@
     var order = result.trace.map(function (t) { return esc(t.module) + "（" + esc(t.phase) + "）"; }).join(" → ");
     return demo +
       '<article class="card"><h3>協調者</h3>' +
-      '<p class="fine">呼叫順序：' + order + "</p>" +
       "<h4>E 審核結論</h4>" + review +
+      '<details class="say"><summary>呼叫順序</summary><p class="fine say-body">' + order + "</p></details>" +
       '<p class="fine">' + esc(result.audit.ok ? "每段說明裡的數字都能在對應模組的輸出找到。" : "有說明沒通過最後檢查，請不要引用。") +
       " " + esc(Coordinator.DISCLAIMER) + "</p></article>" +
       result.agents.map(agentCard).join("");
@@ -98,8 +106,8 @@
     }).join("");
     var html =
       '<div class="banner ai-notice" role="note">' + esc(NOTICE) + "</div>" +
-      '<p class="fine">五個 agent 各負責一個模組（A 個人資料與快照、B 選校、C 成本、D 付款與金融工具、E 合規），由協調者依序呼叫，再交給 E 審核。這一頁不會連到任何外部服務。</p>' +
-      '<p class="fine"><b>自動執行</b>：每次打開這一頁，都會用下面選的資料重跑一次。沒有特別選時，用你最近改過的那一份。</p>' +
+      '<p class="fine"><b>自動執行</b>：每次打開這一頁，都用下面選的資料重跑一次。</p>' +
+      '<details class="say"><summary>這一頁怎麼運作</summary><p class="fine say-body">五個 agent 各負責一個模組（A 個人資料與快照、B 選校、C 成本、D 付款與金融工具、E 合規），由協調者依序呼叫，再交給 E 審核。這一頁不會連到任何外部服務。沒有特別選資料來源時，用你最近改過的那一份。</p></details>' +
       '<div class="row-actions" role="group" aria-label="資料來源">' + picker + "</div>";
     if (current) html += '<p class="fine" data-ai-current="' + esc(current) + '">這次用的資料：' + esc(sourceLabel(current)) + "。</p>";
     if (view.notes && view.notes.length) {

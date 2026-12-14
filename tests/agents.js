@@ -402,7 +402,7 @@ check("網站：有「AI 助理（試作）」分頁，載入時就寫明「不�
   var html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   assert.ok(has(html, 'data-page="ai">AI 助理（試作）</button>'));
   assert.ok(has(html, 'id="page-ai"'));
-  assert.ok(has(html, "目前為規則模板，不是即時 AI；數字全部來自模組計算。"));
+  assert.ok(has(html, "這一頁不會呼叫任何外部服務"));
   ["base", "model", "profile-agent", "programme-agent", "cost-agent", "finance-agent", "compliance-agent", "coordinator", "ui"].forEach(function (name) {
     assert.ok(has(html, '<script src="agents/' + name + '.js"></script>'), "index.html 沒有載入 agents/" + name + ".js");
   });

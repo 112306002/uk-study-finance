@@ -37,11 +37,16 @@
       return (n > 0 ? "＋" : "−") + formatter(Math.abs(n));
     }
 
+    // 收合的說明：平常只看一行重點，要細節再展開。
+    function say(label, body) {
+      return '<details class="say"><summary>' + esc(label) + '</summary><div class="say-body fine">' + body + "</div></details>";
+    }
+
     // 情境模擬表。確定值只在 A.summarize（已套 E 審查）放行時才有；否則只列已知小計與可用資金的變化。
     function scenarioSection(model) {
       var shock = numOrNull($("fx-shock").value);
       var head = '<article class="card"><h3>情境模擬</h3>' +
-        '<p class="fine">這是演練，不是預測：只算「如果發生了，數字會變多少」。其他條件沿用左邊的假設，不保證核貸。</p>';
+        '<p class="fine">這是演練，不是預測：只算「如果發生了，數字會變多少」。</p>';
       if (shock === null) {
         return head + '<div class="banner bad">匯率變動幅度留空時先不模擬，不會默默當成 10%。</div></article>';
       }
@@ -83,13 +88,14 @@
           pay + "</tr>";
       }).join("");
       var status = sim.confirmed
-        ? '<div class="banner ok">必要費用都有金額、E 審查 PASS。下表是這組假設下的試算，每格第二行是與基準的差額。</div>'
-        : '<div class="banner"><span class="tag pending">尚未確定</span> ' + esc(sim.unconfirmedReason) + "下表的已知小計不是總成本，缺口、貸款、月付維持空白。</div>";
+        ? '<p class="fine"><span class="tag ok">已確定</span> 每格第二行是與基準的差額。</p>'
+        : '<p class="fine"><span class="tag pending">尚未確定</span> 只列已知小計的變化，缺口、貸款、月付先空著。</p>';
       return head + status +
         '<div class="g-scroll scenario-table"><table><thead><tr><th>情境</th><th class="num">' + (sim.confirmed ? "總成本（台幣）" : "已知小計（不是總成本）") +
         '</th><th class="num">可用資金</th><th class="num">資金缺口</th><th class="num">建議貸款</th><th class="num">每月還款</th></tr></thead><tbody>' + rows + "</tbody></table></div>" +
-        '<p class="fine">' + esc(sim.scholarshipNote) + (sim.hasAwardedScholarship ? "「落空」只針對已勾選核定的減免；其他已入帳的獎學金不動。" : "") +
-        " 匯率變動幅度 " + esc(sim.fxShockPct) + "% 可在左邊調整。</p></article>";
+        say("說明", "其他條件沿用左邊的假設，不保證核貸。" + (sim.confirmed ? "必要費用都有金額、E 審查 PASS，下表是這組假設下的試算。" : esc(sim.unconfirmedReason) + "下表的已知小計不是總成本。") +
+          esc(sim.scholarshipNote) + (sim.hasAwardedScholarship ? "「落空」只針對已勾選核定的減免；其他已入帳的獎學金不動。" : "") +
+          " 匯率變動幅度 " + esc(sim.fxShockPct) + "% 可在左邊調整。") + "</article>";
     }
 
     // ---- C 頁：下一步、貸款比較、燈號、匯率快照、結匯提醒 ----
@@ -166,8 +172,9 @@
       var snap = plan.fxSnapshot;
       if (!snap) return '<p class="fine">匯率 ' + esc(plan.fxRate) + ' <span class="tag assumption">假設</span>，沒有鎖快照。</p>';
       if (snap.live) {
-        return '<p class="fine">匯率 ' + esc(snap.rate) + '，今天的市場參考價 <span class="tag assumption">市場中間價</span>（' + link(snap.sourceUrl, snap.provider || "來源") +
-          "，" + esc(snap.asOf.slice(0, 16).replace("T", " ")) + " UTC 更新）。不是銀行賣出價，實際換匯通常較貴。</p>";
+        return '<p class="fine">匯率 ' + esc(snap.rate) + '，今天的市場參考價 <span class="tag assumption">市場中間價</span></p>' +
+          say("匯率說明", "來源 " + link(snap.sourceUrl, snap.provider || "來源") + "，" + esc(snap.asOf.slice(0, 16).replace("T", " ")) +
+            " UTC 更新。不是銀行賣出價，實際換匯通常較貴。");
       }
       return '<p class="fine">匯率 ' + esc(snap.rate) + "，快照 " + esc(snap.id) + "（" + esc(snap.asOf.slice(0, 10)) + '）<span class="tag assumption">示意</span>，不是當天牌價。</p>';
     }
@@ -249,11 +256,11 @@
       var excluded = cmp.excluded.map(function (x) {
         return '<p class="fine"><span class="tag bad">不符資格</span> ' + esc(x.name) + "：" + esc(x.reasons.join("")) + "</p>";
       }).join("");
-      return head + '<p class="fine">' + label + " " + esc(cmp.ranking_basis) + "</p>" + excluded +
+      return head + '<p class="fine">' + label + " 先比月付負擔，再比總利息。</p>" + excluded +
         '<div class="g-scroll scenario-table loan-wrap"><table class="loan-table"><thead><tr><th>#</th><th>方案</th><th class="num">比較金額</th><th class="num">年利率</th>' +
         '<th class="num">寬限期每月</th><th class="num">攤還月付</th><th class="num">學生總利息</th><th>負擔比</th></tr></thead><tbody>' + rows + "</tbody></table></div>" +
-        '<p class="fine">' + esc(cmp.note) + " 燈號：≤20% 綠、≤30% 黃、其餘紅，用攤還月付判斷；寬限期只繳息，每月金額比攤還期低，" +
-        "所以另外列出佔月收入的比例。在學期間通常沒有收入，寬限期利息多半要由家庭先負擔。</p></article>";
+        say("怎麼比的", esc(cmp.ranking_basis) + " " + esc(cmp.note) + " 燈號：≤20% 綠、≤30% 黃、其餘紅，用攤還月付判斷；寬限期只繳息，每月金額比攤還期低，" +
+          "所以另外列出佔月收入的比例。在學期間通常沒有收入，寬限期利息多半要由家庭先負擔。") + "</article>";
     }
 
     // 固定 7 步流程（照 agent_c）跑一次這個方案，得到共用信封；E 沒放行時只回 insufficient。
@@ -324,7 +331,7 @@
       var summary = model.summary;
       var banner;
       if (summary.complete) {
-        banner = '<div class="banner ok">必要費用都有金額。下面的確定總額仍是這組假設下的試算，不是學校或銀行報價。正式 Demo 尚未放行。</div>';
+        banner = '<div class="banner ok">必要費用都有金額。確定總額是這組假設下的試算，不是學校或銀行報價。</div>';
       } else if (scenario.complete) {
         var why = review.blockers.map(function (item) {
           return esc(item.name) + "：" + esc(E.presentLine(findLine(plan, item.id) || {}).reason || item.code);
@@ -332,7 +339,7 @@
         banner = '<div class="' + verdictClass(review.verdict) + '">金額都填了，但 E 審查是「' + esc(review.verdict) + "」，所以確定總額、確定缺口、建議貸款都空著。" +
           esc(review.note) + (why ? "原因：" + why : "") + "</div>";
       } else {
-        banner = '<div class="banner">還有待確認項目，所以確定總額、確定缺口、建議貸款都空著。照下面「下一步」補齊就會算出來。</div>';
+        banner = '<div class="banner">還有待確認項目，確定值先空著。照「下一步」補齊就會算出來。</div>';
       }
       var rejectedNote = (model.published.rejected || []).map(function (item) {
         return '<div class="banner bad">「' + esc(item.name) + "」被契約檢查拒收：" + esc(item.reason) + "。這一筆先當待確認，不計入總額；改好欄位就會重算。</div>";
