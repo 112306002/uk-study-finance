@@ -94,15 +94,17 @@
     };
   }
 
-  function validateProfile(profile) {
+  // opts.optional：這次可以留空的欄位（例如從 C 頁帶資料時，C 頁沒有「每月還款上限」）。
+  function validateProfile(profile, opts) {
     var errors = {};
     var values = {};
+    var optional = (opts && opts.optional) || [];
     FIELDS.forEach(function (f) {
       var raw = profile[f.id];
       var name = "「" + f.label + "」";
       if (isBlank(raw)) {
         values[f.id] = null;
-        if (f.required) errors[f.id] = name + "不能留空。" + (f.zeroOk ? "若這次是 0，請填 0，空白不會被當成 0。" : "");
+        if (f.required && optional.indexOf(f.id) < 0) errors[f.id] = name + "不能留空。" + (f.zeroOk ? "若這次是 0，請填 0，空白不會被當成 0。" : "");
         return;
       }
       var n = Number(String(raw).trim());
