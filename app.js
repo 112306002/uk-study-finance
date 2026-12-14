@@ -240,7 +240,7 @@
   function feeTable(plan) {
     var rows = plan.lines.map(function (line) {
       var view = E.presentLine(line);
-      var amount = view.blocked ? "不顯示" : (line.amount === null ? "null" : (line.currency === "GBP" ? money(line.amount, "GBP") : money(line.amount)));
+      var amount = view.blocked ? "不顯示" : (line.amount === null ? '<span class="unknown">待確認</span>' : (line.currency === "GBP" ? money(line.amount, "GBP") : money(line.amount)));
       var contribute = view.blocked || line.contributeTwd === null ? "不計入" : money(line.contributeTwd);
       if (!view.blocked && line.inclusion === "included") contribute = "已含，不另加";
       // 來源與說明收進「說明」，表格平常只看名稱、狀態、金額；被擋下的原因一定直接顯示。
@@ -253,20 +253,29 @@
     return '<div class="g-scroll"><table class="fee-table"><thead><tr><th>項目</th><th class="num">金額</th><th class="num">計入成本</th></tr></thead><tbody>' + rows + '</tbody></table></div><p class="fine">計入成本未含預備金。</p>';
   }
 
+  // 未知一律寫「待確認」，不印程式用語 null，也不當成 0。
+  function feeValue(v) { return v === null || v === undefined ? "待確認" : String(v); }
+
+  // 長網址不整串印出來：連結文字只寫網站名稱。
+  function siteLabel(url) {
+    var m = /^https?:\/\/(?:www\.)?([^\/?#]+)/i.exec(String(url || ""));
+    return m ? "來源頁面（" + m[1] + "）" : String(url || "");
+  }
+
   function channelCard(ch) {
-    var fees = "固定費 " + (ch.fixed_fee === null ? "null" : ch.fixed_fee) +
-      " · 比例 " + (ch.pct_fee === null ? "null" : ch.pct_fee) +
-      " · 最低 " + (ch.min_fee === null ? "null" : ch.min_fee) +
-      " · 最高 " + (ch.max_fee === null ? "null" : ch.max_fee) +
-      " · 匯差 " + (ch.fx_spread === null ? "null" : ch.fx_spread);
+    var keys = ["fixed_fee", "pct_fee", "min_fee", "max_fee", "fx_spread"];
+    var allUnknown = keys.every(function (k) { return ch[k] === null || ch[k] === undefined; }) && (ch.payer_total === null || ch.payer_total === undefined);
+    var fees = allUnknown
+      ? "手續費還沒有報價，實付金額待確認（" + ch.quote_status + "）。"
+      : "報價狀態：" + ch.quote_status + "。實付合計：" + feeValue(ch.payer_total) + "。固定費 " + feeValue(ch.fixed_fee) +
+        " · 比例 " + feeValue(ch.pct_fee) + " · 最低 " + feeValue(ch.min_fee) + " · 最高 " + feeValue(ch.max_fee) + " · 匯差 " + feeValue(ch.fx_spread);
     var pre = (ch.preconditions || []).map(esc).join("；");
     return '<article class="card channel"><h3>' + esc(ch.name) + "</h3><p>" +
       acceptanceTag(ch.school_acceptance) + "學校是否接受 · " + acceptanceTag(ch.payer_eligibility) + "台灣付款人是否已確認</p>" +
       (pre ? '<p class="fine">前提：' + pre + "</p>" : "") +
-      '<p class="fine">報價狀態：' + esc(ch.quote_status) + "。實付合計：" + (ch.payer_total === null ? "null" : esc(ch.payer_total)) + "</p>" +
       '<p class="fine">' + esc(fees) + "</p>" +
       '<p class="src">' + esc(ch.note) + "</p>" +
-      '<p class="src">來源：' + link(ch.source_url, ch.source_url) + (ch.record ? " · " + esc(ch.record) : "") + "</p></article>";
+      '<p class="src">' + link(ch.source_url, siteLabel(ch.source_url)) + (ch.record ? " · " + esc(ch.record) : "") + "</p></article>";
   }
 
   function findLine(plan, id) {
@@ -291,7 +300,7 @@
   }
 
   function catalogValue(entry) {
-    if (entry.amount === null || entry.amount === undefined) return "null";
+    if (entry.amount === null || entry.amount === undefined) return '<span class="unknown">待確認</span>';
     if (entry.unit === "比例") return percent(entry.amount);
     if (entry.currency === "GBP") return money(entry.amount, "GBP");
     if (entry.currency === "TWD") return money(entry.amount);
