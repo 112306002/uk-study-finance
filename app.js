@@ -830,6 +830,10 @@
         opt.textContent = "今天・" + snap.asOf.slice(0, 10) + "・" + snap.rate + "（市場中間價）";
         sel.insertBefore(opt, sel.options[1] || null);
       }
+      // 引導流程也用同一份今天的快照（使用者沒自己改過匯率才套用）。
+      if (window.GuidedFlow && window.GuidedFlow.controller && window.GuidedFlow.controller.applyLiveFx) {
+        window.GuidedFlow.controller.applyLiveFx(r.id);
+      }
       var applied = !fxTouched;
       if (applied) {
         sel.value = r.id;

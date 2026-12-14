@@ -119,6 +119,38 @@ check("C 頁匯率說明：今天的快照寫市場參考價與來源，不寫�
   });
 });
 
+check("引導流程：抓到今天的匯率就出現在快照選單；沒改過匯率就自動套用，改過或示範個案不覆蓋", function () {
+  var loadApp = require("./fake-dom.js").loadApp;
+  return L.fetchLatest(fakeFetch({ er: res(ER) })).then(function (r) {
+    // 1. 還沒動過匯率：自動套用。
+    var app = loadApp();
+    var G = app.sandbox.GuidedFlow.controller;
+    assert.strictEqual(G.state.profile.fxRate, "41");
+    assert.strictEqual(G.applyLiveFx(r.id), true);
+    assert.strictEqual(G.state.profile.fxSnapshotId, r.id);
+    assert.strictEqual(G.state.profile.fxRate, "43.075");
+    var html = app.html("g-root");
+    assert.ok(html.indexOf('value="' + r.id + '" selected') >= 0, "選單出現今天且被選取");
+    assert.ok(html.indexOf("今天・") >= 0 && html.indexOf("市場中間價") >= 0);
+    // 2. 自己改過匯率：不覆蓋，但選單仍有今天。
+    var app2 = loadApp();
+    app2.dispatch("change", { "data-g-field": "fxRate" }, { value: "42" });
+    var G2 = app2.sandbox.GuidedFlow.controller;
+    assert.strictEqual(G2.applyLiveFx(r.id), false);
+    assert.strictEqual(G2.state.profile.fxRate, "42");
+    assert.ok(app2.html("g-root").indexOf('value="' + r.id + '"') >= 0);
+    // 3. 示範個案：固定 41，不被即時匯率改掉；按「重新開始」後才套用今天的。
+    var app3 = loadApp();
+    app3.dispatch("click", { "data-g-action": "demo" });
+    var G3 = app3.sandbox.GuidedFlow.controller;
+    assert.strictEqual(G3.applyLiveFx(r.id), false);
+    assert.strictEqual(G3.state.profile.fxRate, "41");
+    app3.dispatch("click", { "data-g-action": "reset" });
+    assert.strictEqual(G3.state.profile.fxRate, "43.075");
+    cleanup();
+  });
+});
+
 (function run(i) {
   if (i >= queue.length) {
     cleanup();

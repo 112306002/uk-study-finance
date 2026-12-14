@@ -46,7 +46,7 @@
     { id: "family", group: "funds", label: "家庭支援（台幣）", kind: "num", required: true, zeroOk: true, placeholder: "沒有請填 0" },
     { id: "awardedTwd", group: "funds", label: "已核定獎學金（台幣）", kind: "num", placeholder: "沒有就留空", hint: "只填已經拿到核定通知的。還在申請中的不要填，不會計入資金。校方學費減免請在第 2 步勾選，不要在這裡再填一次。" },
     { id: "otherScholarshipTwd", group: "funds", label: "其他已入帳獎學金（台幣）", kind: "num", placeholder: "沒有就留空", hint: "錢已經入帳的才填。留空表示沒有。" },
-    { id: "fxRate", group: "fx", label: "匯率假設（1 英鎊換多少台幣）", kind: "num", required: true, positive: true, def: "41", tag: "假設", hint: "預設 41 是試算示例，不是即時牌價，可以改。" },
+    { id: "fxRate", group: "fx", label: "匯率假設（1 英鎊換多少台幣）", kind: "num", required: true, positive: true, def: "41", tag: "假設", hint: "打開網頁時會自動換成今天的市場參考價（市場中間價，不是銀行賣出價）；抓不到時用 41 試算。可以改。" },
     { id: "monthlyCap", group: "fx", label: "可接受的每月還款上限（台幣）", kind: "num", required: true, positive: true, placeholder: "例如 15000", hint: "第 3 步會拿估算月付跟這個上限比。" },
     { id: "livingMonthly", group: "more", label: "每月生活費（英鎊）", kind: "num", required: true, zeroOk: true, def: "1500", tag: "假設", hint: "預設 1,500 是示例，不是官價。" },
     { id: "livingMonths", group: "more", label: "生活費月數", kind: "int", required: true, positive: true, def: "12", tag: "假設" },
@@ -396,12 +396,17 @@
     var options = ['<option value=""' + (current ? "" : " selected") + ">自己填（不鎖快照）</option>"].concat(
       Object.keys(C.FX_SNAPSHOTS).map(function (id) {
         var snap = C.fxSnapshot(id, "GBP");
-        return '<option value="' + esc(id) + '"' + (current === id ? " selected" : "") + ">" + esc(id + "・" + snap.asOf.slice(0, 10) + "・" + snap.rate) + "</option>";
+        var label = snap.live ? "今天・" + snap.asOf.slice(0, 10) + "・" + snap.rate + "（市場中間價）" : id + "・" + snap.asOf.slice(0, 10) + "・" + snap.rate;
+        return '<option value="' + esc(id) + '"' + (current === id ? " selected" : "") + ">" + esc(label) + "</option>";
       })
     ).join("");
-    return '<div class="field"><label for="g-fxSnapshotId">匯率快照 <span class="tag assumption">示意</span></label>' +
+    var chosen = current ? C.fxSnapshot(current, "GBP") : null;
+    var note = chosen && chosen.live
+      ? "用的是今天的市場參考價（" + esc(chosen.provider || "公開匯率") + "，" + esc(chosen.asOf.slice(0, 16).replace("T", " ")) + " UTC）。這是市場中間價，不是銀行賣出價，實際換匯通常較貴。"
+      : "選了就鎖同一份匯率，C 頁、D 頁與報告都帶同一個快照編號。示意快照不是當天牌價。";
+    return '<div class="field"><label for="g-fxSnapshotId">匯率快照 <span class="tag assumption">參考價</span></label>' +
       '<select id="g-fxSnapshotId" data-g-field="fxSnapshotId" data-g-rerender="1">' + options + "</select>" +
-      '<div class="src">選了就鎖同一份匯率，C 頁、D 頁與報告都帶同一個快照編號。快照數值是示意，不是當天牌價。</div></div>';
+      '<div class="src">' + note + "</div></div>";
   }
 
   function fieldHtml(state, f) {
@@ -783,6 +788,7 @@
       var field = attr(target, "data-g-field");
       if (field) {
         state.profile[field] = target.value;
+        if (field === "fxRate" || field === "fxSnapshotId") state.fxTouched = true;
         if (field === "fxSnapshotId") {
           var snap = C.fxSnapshot(target.value, "GBP");
           if (snap) state.profile.fxRate = String(snap.rate);
@@ -854,7 +860,7 @@
         reminder = applyPending(state, btn.getAttribute("data-g-key")).error || "";
       }
       else if (action === "demo") replaceState(demoState());
-      else if (action === "reset") replaceState(createState());
+      else if (action === "reset") { replaceState(createState()); useLiveFx(); }
       else return;
       if (moved === false) {
         var errors = Object.values(state.errors);
@@ -874,8 +880,28 @@
       }
     });
 
+    // 即時匯率：網頁抓到今天的市場參考價後呼叫。使用者還沒自己改過匯率（也不是示範個案）才自動套用；
+    // 不管有沒有套用都重畫，讓快照選單出現「今天」。
+    var liveId = null;
+    function useLiveFx() {
+      var snap = liveId ? C.fxSnapshot(liveId, "GBP") : null;
+      if (!snap || state.fxTouched || state.demo) return false;
+      state.profile.fxSnapshotId = liveId;
+      state.profile.fxRate = String(snap.rate);
+      return true;
+    }
+    function applyLiveFx(id) {
+      liveId = id;
+      // 使用者正在引導流程裡打字：先不動，免得重畫搶走游標；下次重畫時選單就會有「今天」。
+      var active = document.activeElement;
+      if (active && rootEl.contains && rootEl.contains(active) && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName || "")) return false;
+      var applied = useLiveFx();
+      render();
+      return applied;
+    }
+
     render();
-    return { state: state, render: render };
+    return { state: state, render: render, applyLiveFx: applyLiveFx };
   }
 
   return {
