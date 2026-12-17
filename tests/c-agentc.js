@@ -261,5 +261,18 @@ check("C 頁總覽：E 沒放行時結論不寫確定值；放行後寫確定總
   assert.ok(answer.indexOf("確定總額 " + total) === 0, answer);
 });
 
+check("C 頁總覽：缺口超過貸款上限時，結論寫出不足額", function () {
+  var app = loadApp();
+  app.set("ins-flag", "extra");
+  app.set("ins-amt", "500");
+  app.set("ins-src", "校方 2026-11-20 回信");
+  var answer = /<p class="c-answer">([^<]*)/.exec(app.html("c-results"))[1];
+  assert.ok(answer.indexOf("不足的") < 0, answer);
+  app.set("savings", "0");
+  app.set("family", "0");
+  answer = /<p class="c-answer">([^<]*)/.exec(app.html("c-results"))[1];
+  assert.ok(/缺口超過貸款額度上限，不足的 NT\$[\d,]+ 需另行籌措。/.test(answer), answer);
+});
+
 if (process.exitCode) console.error("\nC agent_c port tests failed.");
 else console.log("\nAll " + passed + " C agent_c port tests passed.");

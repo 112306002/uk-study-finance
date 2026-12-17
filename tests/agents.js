@@ -219,6 +219,24 @@ check("pending 不被當 0：校保待確認時金額是 null，總成本等一�
   assert.ok(has(result.reply, "格拉斯哥大學：退修。總成本、缺口、貸款額與月付" + NOT_FINAL));
 });
 
+check("缺口超過貸款上限：C 的說明寫出需要貸款、上限、不足額，以及月付是借多少的", function () {
+  var state = G.demoState();
+  Object.assign(state.profile, { savings: "0", family: "300000", awardedTwd: "0" });
+  var cost = byModule(Coordinator.runSync(state), "C");
+  var plan = cost.data.plans.edinburgh.plan;
+  assert.ok(plan.loanShortfall > 0, "這個個案缺口要超過上限");
+  assert.strictEqual(cost.summary_rejected, false);
+  var s = cost.summary;
+  assert.ok(has(s, "需要貸款 " + Base.twd(plan.loanNeeded)), s);
+  assert.ok(has(s, "建議貸款額 " + Base.twd(plan.loanAmount) + "，不足的 " + Base.twd(plan.loanShortfall) + " 需要另行籌措"), s);
+  assert.ok(has(s, "借 " + Base.twd(plan.loanAmount) + " 的估算月付 " + Base.twd(plan.monthlyPayment)), s);
+  var school = cost.data.plans.edinburgh.c_result;
+  var cmp = school.loans[0].loan_amount;
+  assert.ok(has(s, "以下月付都是借 " + Base.twd(cmp) + " 的月付"), s);
+  assert.ok(has(s, "只靠這個方案還差 " + Base.twd(school.loans[0].shortfall_twd)), s);
+  assert.ok(has(s, "比較金額低於需要貸款的 " + Base.twd(school.loan_amount)), s);
+});
+
 check("E 還沒審查時，C agent 自己也不放行確定值", function () {
   var state = Coordinator.demoCase();
   var a = Profile.prepare({ state: state });

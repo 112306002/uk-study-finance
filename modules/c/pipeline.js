@@ -16,6 +16,7 @@
  * 和 agent_c 不同的地方（team 規則優先）：
  *   - 生活費沒給就回 insufficient，不用城市基準補值（未知不當成任何數字）。
  *   - 任何必要費用 status 是 pending，該校就是 insufficient，不出總成本與缺口。
+ *     簽證費、健保附加費、other_one_off 的金額空白也算待確認（這點兩邊相同）。
  *   - prog.hold 有值（例如 E 審查沒有 PASS）時同樣不出確定值，note 寫原因。
  */
 (function (root, factory) {
@@ -31,6 +32,7 @@
   };
   var REQUIRED_CONSENT_LEVEL = 2; // C 需要 Level 2 財務授權
   var PENDING = ["pending", "待確認"];
+  var ONE_OFF_LABELS = { visa_fee: "簽證費", health_surcharge: "健保附加費（IHS）" };
 
   function blank(v) {
     return v === null || v === undefined || (typeof v === "string" && v.trim() === "");
@@ -105,11 +107,20 @@
     if (blank(tuition.amount) || PENDING.indexOf(tuition.status) >= 0) {
       return insufficient(pid, prog, "學費待確認，此學程缺口尚未完整", [{ field: "costs.tuition", label: "學費" }], { fx: fxInfo });
     }
+    // 待確認不當 0（B 與 C 的約定 3）：status 待確認、簽證費／健保附加費金額空白、
+    // other_one_off 裡金額空白的項目，都列為待確認。
     var pendingItems = [];
     Object.keys(costs).forEach(function (key) {
       var c = costs[key];
-      if (c && typeof c === "object" && !Array.isArray(c) && PENDING.indexOf(c.status) >= 0) {
-        pendingItems.push({ field: "costs." + key, label: c.label || key });
+      if (!c || typeof c !== "object" || Array.isArray(c)) return;
+      if (PENDING.indexOf(c.status) >= 0 || ((key === "visa_fee" || key === "health_surcharge") && blank(c.amount))) {
+        pendingItems.push({ field: "costs." + key, label: c.label || ONE_OFF_LABELS[key] || key });
+      }
+    });
+    (costs.other_one_off || []).forEach(function (item, i) {
+      if (!item || typeof item !== "object" || blank(item.amount) || !isFinite(Number(item.amount)) || PENDING.indexOf(item.status) >= 0) {
+        var label = item && item.item ? item.item : "其他一次性支出 " + (i + 1);
+        pendingItems.push({ field: "costs.other_one_off:" + label, label: label });
       }
     });
     var living = costs.living || {};
@@ -138,7 +149,7 @@
     ["visa_fee", "health_surcharge"].forEach(function (key) {
       if (costs[key] && !blank(costs[key].amount)) oneOff += Number(costs[key].amount);
     });
-    (costs.other_one_off || []).forEach(function (item) { oneOff += Number(item.amount) || 0; });
+    (costs.other_one_off || []).forEach(function (item) { oneOff += Number(item.amount); }); // 空白的已在上面擋下
 
     // 學程可以帶自己的台幣支出與預備金比例（team 的每校快照各自發布）；沒有就用請求層級的值。
     var twdRaw = blank(prog.twd_expenses_twd) ? req.twd_expenses_twd : prog.twd_expenses_twd;

@@ -193,6 +193,26 @@ check("流程：學費或任何必要費用待確認就是 insufficient，不出
   assert.strictEqual(P.runC(req).envelope.payload.schools[0].status, "insufficient");
 });
 
+check("流程：簽證費、健保附加費金額空白，或 other_one_off 有空白項目，都是待確認，不當成 0", function () {
+  [
+    ["health_surcharge", { amount: null, currency: "GBP" }, "costs.health_surcharge", "健保附加費（IHS）"],
+    ["visa_fee", { amount: "", currency: "GBP" }, "costs.visa_fee", "簽證費"],
+  ].forEach(function (c) {
+    var req = clone(HW2);
+    req.programs[0].costs[c[0]] = c[1];
+    var env = P.runC(req).envelope;
+    var school = env.payload.schools[0];
+    assert.strictEqual(env.status, "insufficient", c[0]);
+    assert.strictEqual(school.total_cost_twd, undefined, c[0]);
+    assert.deepStrictEqual(school.missing_fields, [{ field: c[2], label: c[3] }]);
+  });
+  var req = clone(HW2);
+  req.programs[0].costs.other_one_off.push({ item: "宿舍押金", amount: null });
+  var school = P.runC(req).envelope.payload.schools[0];
+  assert.strictEqual(school.status, "insufficient");
+  assert.deepStrictEqual(school.missing_fields, [{ field: "costs.other_one_off:宿舍押金", label: "宿舍押金" }]);
+});
+
 check("流程：D 回傳的校方保險加進台幣支出並計預備金；hold（E 沒放行）不出確定值", function () {
   var req = clone(HW2);
   req.handoff_to_C = { mandatory_insurance_twd: 20000 };
@@ -236,7 +256,7 @@ check("C agent：走固定流程產生共用信封，explanation_by 記錄說明
     var entry = cost.data.plans[key];
     if (entry.released) assert.strictEqual(entry.tools_check.consistent, true, key);
   });
-  assert.ok(/貸款方案（每個方案都借 NT\$[0-9,]+ 來比，先看月付負擔再比總利息，不保證核貸）/.test(cost.summary));
+  assert.ok(/貸款方案（每個方案都借 (NT\$[0-9,]+) 來比，以下月付都是借 \1 的月付，先看月付負擔再比總利息，不保證核貸）/.test(cost.summary));
   assert.ok(cost.summary.indexOf("不得拆單規避申報") >= 0);
 });
 

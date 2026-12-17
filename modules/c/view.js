@@ -379,7 +379,8 @@
       if (summary.complete) {
         answer = summary.confirmed_gap_twd > 0
           ? "確定總額 " + money(summary.final_total_twd) + "，扣除可用資金後，確定缺口 " + money(summary.confirmed_gap_twd) + "。" +
-            (summary.monthly_payment_twd !== null ? "建議貸款 " + money(summary.loan_amount_twd) + "，攤還期每月應繳約 " + money(summary.monthly_payment_twd) + "。" : "")
+            (summary.monthly_payment_twd !== null ? "建議貸款 " + money(summary.loan_amount_twd) + "，攤還期每月應繳約 " + money(summary.monthly_payment_twd) + "。" : "") +
+            (summary.loan_shortfall_twd > 0 ? "缺口超過貸款額度上限，不足的 " + money(summary.loan_shortfall_twd) + " 需另行籌措。" : "")
           : "確定總額 " + money(summary.final_total_twd) + "，可用資金足以支應，無須貸款。";
       } else if (scenario.complete) {
         answer = "各項金額均已填列，惟 E 審查尚未通過，確定值暫不揭露。";

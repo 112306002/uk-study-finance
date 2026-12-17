@@ -80,10 +80,15 @@
         return o.rank + ". " + o.name + (o.max_loan_twd > o.loan_amount ? "（最多可借 " + twd(o.max_loan_twd) + "）" : "") + "：攤還月付 " + twd(o.monthly) +
           (o.stress ? "（利率只有下限，保守月付 " + twd(o.stress.monthly) + "）" : "") +
           "、學生總利息 " + twd(o.stress ? o.stress.total_interest_student : o.total_interest_student) +
-          (d.dsr === null ? "、負擔比無法判斷" : "、負擔比 " + Base.pct(d.dsr * 100) + "（" + d.label + "）");
+          (d.dsr === null ? "、負擔比無法判斷" : "、負擔比 " + Base.pct(d.dsr * 100) + "（" + d.label + "）") +
+          (o.shortfall_twd > 0 ? "；只靠這個方案還差 " + twd(o.shortfall_twd) + "，需要另行籌措" : "");
       });
       var same = school.loans[0].loan_amount;
-      parts.push(name + "的貸款方案（每個方案都借 " + twd(same) + " 來比，先看月付負擔再比總利息，不保證核貸）：" + list.join("；") + "。");
+      parts.push(name + "的貸款方案（每個方案都借 " + twd(same) + " 來比，以下月付都是借 " + twd(same) +
+        " 的月付，先看月付負擔再比總利息，不保證核貸）：" + list.join("；") + "。");
+      if (same < school.loan_amount) {
+        parts.push("比較金額低於需要貸款的 " + twd(school.loan_amount) + "，實際借更多時月付會更高。");
+      }
     } else {
       parts.push(name + "：可用資金足以支應，不需要貸款。");
     }
@@ -185,9 +190,15 @@
       if (released) {
         var result = "E 審查通過，確定值：總成本 " + twd(plan.finalTotal) + "，缺口 " + twd(plan.confirmedGap);
         if (plan.loanAmount > 0) {
-          result += "，建議貸款額 " + twd(plan.loanAmount) + "（缺口向上取整到萬元）";
+          if (plan.loanShortfall > 0) {
+            // 缺口超過額度上限：建議貸款額是上限，不是缺口取整，不足的部分要另外寫出來。
+            result += "，需要貸款 " + twd(plan.loanNeeded) + "（缺口向上取整到萬元），但" + (plan.loanProduct || "貸款") +
+              "額度上限 " + twd(plan.loanCap) + "，建議貸款額 " + twd(plan.loanAmount) + "，不足的 " + twd(plan.loanShortfall) + " 需要另行籌措";
+          } else {
+            result += "，建議貸款額 " + twd(plan.loanAmount) + "（缺口向上取整到萬元）";
+          }
           if (Base.isNum(plan.monthlyPayment)) {
-            result += "，估算月付 " + twd(plan.monthlyPayment) + "（年利率 " + Base.pct(plan.annualRate * 100) + "、" +
+            result += "，借 " + twd(plan.loanAmount) + " 的估算月付 " + twd(plan.monthlyPayment) + "（年利率 " + Base.pct(plan.annualRate * 100) + "、" +
               Base.num(plan.termMonths) + " 期，都是假設，不保證核貸）";
           }
           result += "。";
