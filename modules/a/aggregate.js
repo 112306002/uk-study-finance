@@ -122,15 +122,26 @@
 
   function publish(ws, body) {
     body = body || {};
-    if (!body.plan_id || !body.snapshot_id || !body.publication_state) {
+    if (typeof body.plan_id !== "string" || !body.plan_id.trim() || typeof body.snapshot_id !== "string" || !body.snapshot_id.trim() || !Number.isSafeInteger(body.revision) || body.revision < 1 || !body.publication_state) {
       return { ok: false, switched: false, error: "缺 plan_id、snapshot_id 或 publication_state。" };
     }
-    if (!body.items || !body.items.length) {
+    if (!Array.isArray(body.required_fee_ids) || !body.required_fee_ids.length || body.required_fee_ids.some(function(id){return typeof id !== "string" || !id.trim();})) {
+      return {ok:false, switched:false, error:"缺必要費用識別清單，不發布。"};
+    }
+    if (!Array.isArray(body.items) || !body.items.length) {
       return { ok: false, switched: false, error: "整案清單是空的，不發布。" };
     }
+    var previous = ws.currentSnapshotId && findPublished(ws, ws.currentSnapshotId);
+    if (previous && previous.plan_id !== body.plan_id) return {ok:false, switched:false, error:"plan_id 不符，不切換方案。"};
     var resolved = [];
     for (var i = 0; i < body.items.length; i++) {
       var item = body.items[i];
+      if (!item || typeof item.fee_id !== "string" || !Number.isSafeInteger(item.item_version)) return {ok:false, switched:false,error:"費用引用無效"};
+      var duplicate = resolved.filter(function(ref){return ref.fee_id === item.fee_id;})[0];
+      if (duplicate) {
+        if (duplicate.item_version === item.item_version) continue;
+        return {ok:false, switched:false,error:"同一費用不能混用版本"};
+      }
       var fee = findVersion(ws, item.fee_id, item.item_version);
       if (!fee) {
         return {
@@ -153,9 +164,15 @@
       }
     }
     var programId = resolved[0].fee.program_id;
-    for (var p = 1; p < resolved.length; p++) {
-      if (resolved[p].fee.program_id !== programId) {
-        return { ok: false, switched: false, error: "不同學程不能放進同一個快照。" };
+    var identityKeys = ["school_id","program_id","intake"];
+    for (var p = 0; p < resolved.length; p++) {
+      for (var q = 0; q < identityKeys.length; q++) {
+        var key = identityKeys[q];
+        if (resolved[p].fee[key] !== resolved[0].fee[key] ||
+            (Object.prototype.hasOwnProperty.call(body,key) && body[key] !== resolved[p].fee[key]) ||
+            (previous && previous[key] !== resolved[p].fee[key])) {
+          return {ok:false, switched:false, error:key + " 不符，不切換快照。"};
+        }
       }
     }
     var graphError = Contract.inclusionGraphError(resolved.map(function (item) { return item.fee; }));
@@ -172,6 +189,8 @@
       assumptions: Contract.clone(body.assumptions || {}),
       published_at: body.published_at || null,
       program_id: programId,
+      school_id: resolved[0].fee.school_id,
+      intake: resolved[0].fee.intake,
     };
 
     if (body.publication_state === "draft") {
@@ -185,9 +204,12 @@
     if (findPublished(ws, snapshot.snapshot_id)) {
       return { ok: false, switched: false, error: "已發布的快照不能原地改。" };
     }
+    var ran;
+    try { ran = runSnapshot(snapshot); }
+    catch (error) { return {ok:false, switched:false, error:"計算失敗，不切換快照。"}; }
+    if (!ran.plan || !ran.plan.ok) return {ok:false, switched:false, error:ran.plan && ran.plan.error || "計算失敗", plan:ran.plan, scenario:ran.scenario};
     ws.published.push(snapshot);
     ws.currentSnapshotId = snapshot.snapshot_id;
-    var ran = runSnapshot(snapshot);
     return {
       ok: true,
       switched: true,
@@ -376,8 +398,8 @@
       scholarship: funding.scholarshipTwd || 0,
     };
     var published = publish(ws, {
-      plan_id: "plan-" + programme.program_id,
-      revision: 1,
+      plan_id: opts.plan_id ?? "plan-" + programme.program_id,
+      revision: opts.revision ?? 1,
       snapshot_id: opts.snapshot_id || "snap-" + programme.program_id,
       publication_state: "published",
       required_fee_ids: ["tuition", "ihs", "visa-fee", "living", "twd-expenses", "school-insurance"],
@@ -419,11 +441,43 @@
     return published;
   }
 
+  function snapshotBinding(published) {
+    if (!published || !published.ok || !published.snapshot || !published.plan || !published.scenario) return null;
+    var snap = published.snapshot;
+    var scenario = published.scenario;
+    if (snap.publication_state !== "published" || snap.plan_id !== scenario.plan_id || snap.revision !== scenario.revision || snap.snapshot_id !== scenario.snapshot_id) return null;
+    try {
+      var calculated = runSnapshot(snap);
+      if (Contract.contentKey(calculated.plan) !== Contract.contentKey(published.plan) || Contract.contentKey(calculated.scenario) !== Contract.contentKey(scenario)) return null;
+      return Contract.contentKey({snapshot:snap,plan:published.plan,scenario:scenario});
+    } catch (error) { return null; }
+  }
+
+  // Local adapter, not an E approval or a server-side signature. Always invokes the real reviewer.
+  function reviewSnapshot(published, reviewer) {
+    var binding = snapshotBinding(published);
+    if (!binding || typeof reviewer !== "function") return null;
+    try {
+      var review = reviewer(Contract.clone({lines:published.plan.lines,scenario:published.scenario}));
+      if (!review || typeof review !== "object" || Array.isArray(review)) return null;
+      var copy = Contract.clone(review);
+      copy.reviewed_snapshot = binding;
+      return copy;
+    } catch (error) { return null; }
+  }
+
   function summarize(published, review) {
     var scenario = published && published.scenario;
     var blocked = review && (review.verdict === "退修" || review.verdict === "轉真人") && review.pending && review.pending.length;
-    var showFinal = !!(scenario && scenario.complete && review && review.verdict === "PASS");
-    if (review && review.blockers && review.blockers.length) showFinal = false;
+    var showFinal = !!(scenario && scenario.complete === true && review && review.verdict === "PASS");
+    if (!review || !Array.isArray(review.blockers) || review.blockers.length || !Array.isArray(review.pending) || review.pending.length) showFinal = false;
+    var snapshot = published && published.snapshot;
+    var selfReported = snapshot && Array.isArray(snapshot.items) && Array.isArray(snapshot.required_fee_ids) && snapshot.items.some(function (item) {
+      return item && snapshot.required_fee_ids.indexOf(item.fee_id) !== -1 && item.fee && item.fee.source_ref && item.fee.source_ref.self_reported;
+    });
+    if (selfReported) showFinal = false;
+    var binding = snapshotBinding(published);
+    if (!binding || !review || review.reviewed_snapshot !== binding) showFinal = false;
     return {
       snapshot_id: scenario && scenario.snapshot_id,
       complete: showFinal,
@@ -437,6 +491,7 @@
       reference_only: showFinal ? null : scenario && scenario.reference_only,
       formal_demo: "尚未放行",
       blocked_by_pending: !!blocked,
+      blocked_by_self_report: !!selfReported,
     };
   }
 
@@ -448,5 +503,6 @@
     fundingCheck: fundingCheck,
     buildStudentPlan: buildStudentPlan,
     summarize: summarize,
+    reviewSnapshot: reviewSnapshot,
   };
 });

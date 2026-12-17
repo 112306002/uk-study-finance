@@ -70,6 +70,7 @@ function loadApp() {
     },
   };
   var sandbox = {
+    Contract: require("../shared/contract.js"), structuredClone, setTimeout, clearTimeout,
     document: document,
     location: { hash: "#c" },
     history: { replaceState: function () {} },
@@ -91,6 +92,12 @@ function loadApp() {
   vm.createContext(sandbox);
   // 跟 index.html 一樣的順序：先引導流程，再 app.js。
   vm.runInContext(fs.readFileSync(path.join(ROOT, "modules/guided/flow.js"), "utf8"), sandbox, { filename: "modules/guided/flow.js" });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, "modules/a/profile.js"), "utf8"), sandbox, { filename: "modules/a/profile.js" });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, "modules/a/consent.js"), "utf8"), sandbox, { filename: "modules/a/consent.js" });
+  ["handoff","workflow","revision","report","decision","local"].forEach(function(name) {
+    const file = "modules/a/" + name + ".js";
+    vm.runInContext(fs.readFileSync(path.join(ROOT,file),"utf8"), sandbox, {filename:file});
+  });
   // AI 助理（試作）的腳本，順序同 index.html。沙盒沒有 fetch、XMLHttpRequest、require，連不到外面。
   ["base", "model", "profile-agent", "programme-agent", "cost-agent", "finance-agent", "compliance-agent", "coordinator", "ui"].forEach(function (name) {
     var file = "agents/" + name + ".js";

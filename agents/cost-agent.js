@@ -9,11 +9,11 @@
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) {
-    module.exports = factory(require("./base.js"), require("../modules/c/engine.js"), require("../modules/c/pipeline.js"));
+    module.exports = factory(require("./base.js"), require("../modules/c/engine.js"), require("../modules/c/pipeline.js"), require("../modules/a/aggregate.js"));
   } else {
-    root.CostAgent = factory(root.AgentBase, root.CModule, root.CPipeline);
+    root.CostAgent = factory(root.AgentBase, root.CModule, root.CPipeline, root.AModule);
   }
-})(typeof globalThis !== "undefined" ? globalThis : this, function (Base, C, P) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (Base, C, P, A) {
   "use strict";
 
   var twd = Base.twd;
@@ -137,7 +137,8 @@
         snapshot_id: published.snapshot.snapshot_id,
       });
       var review = reviews && reviews[key];
-      var released = !!(scenario.complete && review && review.verdict === "PASS" && !(review.blockers && review.blockers.length));
+      var release = A.summarize(published, review);
+      var released = release.complete;
       var sim = C.simulateScenarios(plan, {
         fxShockPct: Base.isNum(ctx.fxShockPct) ? ctx.fxShockPct : C.asNum(ctx.state && ctx.state.profile && ctx.state.profile.fxShockPct),
         awardedScholarships: awardedFor({ profileValues: profile }, published),
@@ -153,6 +154,8 @@
           ? "E 審查 PASS，確定值可以顯示。"
           : !reviews
             ? "E 還沒審查，確定值先不顯示。"
+            : release.blocked_by_self_report
+              ? "必要費用仍是學生自報，尚未核驗。"
             : !scenario.complete
               ? "還有待確認的必要費用。"
               : "E 審查不是 PASS。",
@@ -236,8 +239,13 @@
       return { key: key, published: snapshots[key], released: data.plans[key].released, hold: data.plans[key].release_note };
     });
     if (entries.length) {
+      // 信封沿用 A 快照的 plan_id 與 revision，A 才能核對這份信封是同一個方案（A 的 validCost）。
+      // 各校快照不同方案時（舊的多校路徑）才自己組一個編號。
+      var snaps = entries.map(function (e) { return e.published.snapshot || {}; });
+      var samePlan = snaps.every(function (s) { return s.plan_id && s.plan_id === snaps[0].plan_id && s.revision === snaps[0].revision; });
       var run = P.runC(P.requestFromPublished(entries, {
-        plan_id: "plan-" + keys.join("-"),
+        plan_id: samePlan ? snaps[0].plan_id : "plan-" + keys.join("-"),
+        revision: samePlan && Number.isSafeInteger(snaps[0].revision) ? snaps[0].revision : null,
         livingMonths: Base.isNum(profile.livingMonths) ? profile.livingMonths : null,
       }), { now: ctx.now || generatedAt(entries) });
       data.c_state = run.state;
@@ -271,5 +279,7 @@
     };
   }
 
-  return Base.makeAgent({ id: "cost", module: "C", title: "成本、缺口與情境模擬（C）", compute: compute });
+  var agent = Base.makeAgent({ id: "cost", module: "C", title: "成本、缺口與情境模擬（C）", compute: compute });
+  agent.toolText = toolText; // 給測試直接檢查貸款比較的說明文字
+  return agent;
 });

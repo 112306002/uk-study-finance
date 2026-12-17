@@ -33,6 +33,7 @@ function pendingCase() {
   var state = G.createState();
   Object.assign(state.profile, { intakeYear: "2027", savings: "600000", family: "900000", awardedTwd: "200000", fxRate: "41", monthlyCap: "15000" });
   state.selected = ["glasgow"];
+  state.consent = {consent_level:2,consent_expires_at:"2099-01-01T00:00:00Z",marketing_consent:false,special_status_consent:false,uses_offshore_model:false};
   return state;
 }
 
@@ -90,9 +91,10 @@ check("claude-cli：找不到指令時 check、generateSync、generate 都回明
   );
 });
 
-check("claude-cli 失敗時協調者不假裝成功：標記 model_failed，說明退回規則模板", function () {
+check("claude-cli 失敗時協調者不假裝成功：標記 model_failed，說明退回規則模板", async function () {
   var model = Model.createModel({ provider: "claude-cli", command: MISSING_COMMAND });
-  var rule = Coordinator.runSync(Coordinator.demoCase());
+  // Compare the very same versioned, per-school workflow, including snapshot IDs.
+  var rule = await Coordinator.run(Coordinator.demoCase());
   return Coordinator.run(Coordinator.demoCase(), { model: model }).then(function (result) {
     assert.strictEqual(result.ok, false);
     assert.strictEqual(result.model_failed, true);
@@ -170,7 +172,10 @@ check("每個 agent 回傳 { agent, data, summary, pending }，data 是模組原
   });
   assert.deepStrictEqual(byModule(result, "B").data.programmes.glasgow, B.buildOutput("glasgow"));
   var cost = byModule(result, "C").data.plans.edinburgh;
-  assert.deepStrictEqual(byModule(result, "E").data.reviews.edinburgh, E.review({ lines: cost.plan.lines, scenario: cost.scenario }));
+  var bound = Object.assign({}, byModule(result, "E").data.reviews.edinburgh);
+  assert.ok(bound.reviewed_snapshot);
+  delete bound.reviewed_snapshot;
+  assert.deepStrictEqual(bound, E.review({ lines: cost.plan.lines, scenario: cost.scenario }));
   assert.strictEqual(byModule(result, "A").data.snapshots.glasgow.snapshot.snapshot_id, cost.plan && byModule(result, "C").data.plans.glasgow.snapshot_id);
 });
 
@@ -180,14 +185,15 @@ check("示範個案：agent 的數字和引導流程（既有模組）算的完�
   ["glasgow", "edinburgh"].forEach(function (key) {
     var expected = G.evaluate(state, key);
     var got = byModule(result, "C").data.plans[key];
-    assert.strictEqual(got.released, true);
+    assert.strictEqual(got.released, false);
     assert.strictEqual(got.plan.finalTotal, expected.plan.finalTotal);
     assert.strictEqual(got.plan.confirmedGap, expected.plan.confirmedGap);
     assert.strictEqual(got.plan.loanAmount, expected.plan.loanAmount);
     assert.strictEqual(got.plan.monthlyPayment, expected.plan.monthlyPayment);
     assert.deepStrictEqual(got.sim.scenarios, expected.sim.scenarios);
     assert.strictEqual(byModule(result, "E").data.reviews[key].verdict, expected.review.verdict);
-    assert.ok(has(byModule(result, "C").summary, Base.twd(expected.plan.finalTotal)));
+    assert.ok(has(byModule(result, "C").summary, NOT_FINAL));
+    assert.ok(!has(byModule(result, "C").summary, "總成本 NT$"));
   });
   assert.strictEqual(result.demo, true);
   assert.ok(has(result.reply, "示範用虛構個案"));
@@ -219,22 +225,18 @@ check("pending 不被當 0：校保待確認時金額是 null，總成本等一�
   assert.ok(has(result.reply, "格拉斯哥大學：退修。總成本、缺口、貸款額與月付" + NOT_FINAL));
 });
 
-check("缺口超過貸款上限：C 的說明寫出需要貸款、上限、不足額，以及月付是借多少的", function () {
+check("學生自報的保險：E 通過但 A 不放行，C 的說明不出總額、缺口、貸款與月付，寫明原因", function () {
   var state = G.demoState();
   Object.assign(state.profile, { savings: "0", family: "300000", awardedTwd: "0" });
+  state.consent = Coordinator.demoCase().consent;
   var cost = byModule(Coordinator.runSync(state), "C");
-  var plan = cost.data.plans.edinburgh.plan;
-  assert.ok(plan.loanShortfall > 0, "這個個案缺口要超過上限");
+  var entry = cost.data.plans.edinburgh;
+  assert.strictEqual(entry.released, false);
+  assert.ok(entry.plan.loanShortfall > 0, "這個個案缺口超過上限，但不放行時不寫出來");
   assert.strictEqual(cost.summary_rejected, false);
-  var s = cost.summary;
-  assert.ok(has(s, "需要貸款 " + Base.twd(plan.loanNeeded)), s);
-  assert.ok(has(s, "建議貸款額 " + Base.twd(plan.loanAmount) + "，不足的 " + Base.twd(plan.loanShortfall) + " 需要另行籌措"), s);
-  assert.ok(has(s, "借 " + Base.twd(plan.loanAmount) + " 的估算月付 " + Base.twd(plan.monthlyPayment)), s);
-  var school = cost.data.plans.edinburgh.c_result;
-  var cmp = school.loans[0].loan_amount;
-  assert.ok(has(s, "以下月付都是借 " + Base.twd(cmp) + " 的月付"), s);
-  assert.ok(has(s, "只靠這個方案還差 " + Base.twd(school.loans[0].shortfall_twd)), s);
-  assert.ok(has(s, "比較金額低於需要貸款的 " + Base.twd(school.loan_amount)), s);
+  assert.ok(has(cost.summary, "必要費用仍是學生自報，尚未核驗"), cost.summary);
+  assert.ok(!has(cost.summary, Base.twd(entry.plan.loanShortfall)), cost.summary);
+  assert.ok(!has(cost.summary, Base.twd(entry.plan.monthlyPayment)), cost.summary);
 });
 
 check("E 還沒審查時，C agent 自己也不放行確定值", function () {
@@ -250,6 +252,7 @@ check("E 還沒審查時，C agent 自己也不放行確定值", function () {
 check("個人資料沒填好：不發布快照，空白不當 0，後面全部尚未確定", function () {
   var state = G.createState();
   state.selected = ["glasgow"];
+  state.consent = Coordinator.demoCase().consent; // Explicit synthetic permission; this test targets missing profile fields.
   var result = Coordinator.runSync(state);
   var a = byModule(result, "A");
   assert.strictEqual(a.data.profile_ok, false);
@@ -262,7 +265,7 @@ check("個人資料沒填好：不發布快照，空白不當 0，後面全部�
 });
 
 check("每個 agent 的規則模板都通過自己的數字檢查（示範、待確認、空白三種個案）", function () {
-  [Coordinator.demoCase(), pendingCase(), G.createState()].forEach(function (state) {
+  [Coordinator.demoCase(), pendingCase(), Object.assign(G.createState(),{consent:Coordinator.demoCase().consent})].forEach(function (state) {
     var result = Coordinator.runSync(state);
     assert.strictEqual(result.audit.ok, true, JSON.stringify(result.audit.checks));
     assert.strictEqual(result.audit.checks.length, 5);
@@ -440,9 +443,8 @@ check("網站：打開 AI 助理分頁就自動跑五個 agent，不用按按鈕
   var page = app.html("ai-root");
   assert.strictEqual((page.match(/data-ai-agent="/g) || []).length, 5);
   assert.ok(has(page, "自動執行"));
-  // 引導流程還沒選學程，預設用 C 頁表單。
-  assert.ok(has(page, 'data-ai-current="c"'));
-  assert.ok(has(page, "這次不比月付上限"));
+  // 沒選也沒改過資料：預設用示範個案（它有財務授權）。
+  assert.ok(has(page, 'data-ai-current="demo"'));
 });
 
 check("網站：按下執行後顯示協調者與五張 agent 卡片，數字和 Node 版相同", function () {
@@ -462,34 +464,31 @@ check("網站：按下執行後顯示協調者與五張 agent 卡片，數字和
   // 用引導流程目前的資料（還是空的）執行：只列出還缺什麼，不出現任何確定金額。
   app.dispatch("click", { "data-ai-source": "guided" });
   var empty = app.html("ai-root");
-  assert.ok(has(empty, NOT_FINAL));
-  assert.ok(has(empty, "不能留空"));
+  assert.ok(!has(empty, 'data-ai-agent="'), "未授權時不產出任何角色結果");
+  assert.ok(has(empty, "授權尚未符合本次使用條件"));
+  assert.ok(!has(empty, 'data-ai-agent="cost"'));
   assert.ok(!has(empty, "總成本 NT$"));
 });
 
-check("網站：AI 助理用 C 頁表單時，確定總額與 C 頁一致；C 頁改了，再打開就重算", function () {
+check("網站：AI 助理用 C 頁或引導流程的資料時，沒有財務授權就不試算，並提示改看示範個案", function () {
   var app = loadApp();
   app.set("ins-flag", "extra");
   app.set("ins-amt", "500");
   app.set("ins-src", "校方 2026-11-20 回信");
-  var c = app.html("c-results");
-  var total = /<span>確定總額<\/span><strong>([^<]*)/.exec(c);
-  assert.ok(total, "C 頁應該已經放行確定總額");
   app.dispatch("click", { "data-page": "ai" });
   var ctl = app.sandbox.AgentUI.controller;
   assert.strictEqual(ctl.view.current, "c");
-  var cost = ctl.view.result.agents.filter(function (r) { return r.module === "C"; })[0];
-  var plan = cost.data.plans.glasgow;
-  assert.strictEqual(plan.released, true);
-  assert.strictEqual(Base.twd(plan.plan.finalTotal), total[1]);
-  // 回 C 頁改學費，再打開 AI 助理：自動用新的數字。
-  app.dispatch("click", { "data-page": "c" });
-  app.set("tuition", "40000");
-  var total2 = /<span>確定總額<\/span><strong>([^<]*)/.exec(app.html("c-results"))[1];
-  assert.notStrictEqual(total2, total[1]);
-  app.dispatch("click", { "data-page": "ai" });
-  var plan2 = ctl.view.result.agents.filter(function (r) { return r.module === "C"; })[0].data.plans.glasgow;
-  assert.strictEqual(Base.twd(plan2.plan.finalTotal), total2);
+  assert.strictEqual(ctl.view.result, null);
+  var page = app.html("ai-root");
+  assert.ok(has(page, "授權尚未符合本次使用條件"));
+  assert.ok(has(page, "可以先選「示範用虛構個案」"));
+  assert.ok(!has(page, 'data-ai-agent="cost"'));
+  // 舊版的「用引導流程執行」按鈕照樣能按，一樣不試算。
+  app.dispatch("click", { "data-ai-action": "run-guided" });
+  assert.strictEqual(ctl.view.current, "guided");
+  assert.ok(has(app.html("ai-root"), "授權尚未符合本次使用條件"));
+  app.dispatch("click", { "data-ai-source": "demo" });
+  assert.strictEqual((app.html("ai-root").match(/data-ai-agent="/g) || []).length, 5);
 });
 
 check("網站：AI 助理沒特別選來源時，用最近改過的那一份；自己選了就照選的", function () {

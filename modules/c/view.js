@@ -209,9 +209,14 @@
       var head = '<article class="card"><h3>貸款方案比較</h3>';
       var amount = null;
       var label = "";
+      var conditionalCmp = !summary.complete && !!summary.blocked_by_self_report && model.scenario.complete &&
+        !!model.review && model.review.verdict === "PASS" && plan.loanNeeded !== null;
       if (summary.complete && summary.confirmed_gap_twd !== null) {
         amount = plan.loanNeeded;
         label = "以建議貸款 " + money(amount) + "（未套用額度上限）作為比較基準。";
+      } else if (conditionalCmp) {
+        amount = plan.loanNeeded;
+        label = "依學生自報條件試算，以需要貸款 " + money(amount) + "（未套用額度上限）作為比較基準（<b>非確定值</b>）。";
       } else if (!model.scenario.complete && plan.reference) {
         amount = plan.reference.loanNeeded;
         label = "尚有待確認項目，暫以預估缺口換算之 " + money(amount) + " 作為比較基準（<b>非確定值</b>）。";
@@ -270,7 +275,9 @@
         key: key,
         published: model.published,
         released: !!model.summary.complete,
-        hold: model.scenario.complete ? "E 審查不是 PASS，確定值先不輸出" : null,
+        hold: !model.scenario.complete ? null
+          : model.summary.blocked_by_self_report ? "必要費用仍是學生自報，尚未核驗，確定值先不輸出"
+          : "E 審查不是 PASS，確定值先不輸出",
         courseMonths: numOrNull($("course-months").value),
       }], {
         plan_id: "plan-" + key,
@@ -329,8 +336,14 @@
       var review = model.review;
       // 跟 A 頁一樣：確定值只從 A.summarize（已套 E 審查）拿，不直接讀 scenario。
       var summary = model.summary;
+      // 條件試算：E 審查通過，但必要費用有學生自報（例如校方強制保險），A 不放行確定值（A.summarize 的
+      // blocked_by_self_report）。數字照樣算給學生看，但一律標「依學生自報試算」，不寫成確定值。
+      var conditional = !summary.complete && !!summary.blocked_by_self_report && scenario.complete &&
+        !!review && review.verdict === "PASS" && plan.finalTotal !== null;
       var banner;
-      if (summary.complete) {
+      if (conditional) {
+        banner = '<div class="banner">必要費用中有學生自報、本站沒有查證的項目，以下金額是「依學生自報的條件試算」，不是確定值。取得校方書面確認後，才會顯示確定值。</div>';
+      } else if (summary.complete) {
         banner = '<div class="banner ok">必要費用均已確認。確定總額為本組假設下的試算結果，非校方或銀行報價。</div>';
       } else if (scenario.complete) {
         var why = review.blockers.map(function (item) {
@@ -348,14 +361,16 @@
       if (!plan.deposit || plan.deposit.balanceDue === null) depositLine += "尚未確認";
       else depositLine += money(plan.deposit.balanceDue, "GBP") + "（訂金" + (plan.deposit.paid ? "已付" : "未付") + "）。總學費不因訂金付款而變動。";
       var loanLine = "";
-      if (summary.complete && summary.monthly_payment_twd !== null) {
+      var monthlyShown = summary.complete ? summary.monthly_payment_twd : conditional ? plan.monthlyPayment : null;
+      var graceShown = summary.complete ? summary.grace_interest_student_monthly_twd : conditional ? plan.graceInterestStudentMonthly : null;
+      if (monthlyShown !== null && monthlyShown !== undefined) {
         var graceText = "";
-        if (plan.graceMonths > 0 && summary.grace_interest_student_monthly_twd !== null) {
-          graceText = "寬限期 " + esc(plan.graceMonths) + " 個月每月只繳息 " + money(summary.grace_interest_student_monthly_twd) +
+        if (plan.graceMonths > 0 && graceShown !== null) {
+          graceText = "寬限期 " + esc(plan.graceMonths) + " 個月每月只繳息 " + money(graceShown) +
             (plan.subsidyShare > 0 ? "（已扣教育部補貼 " + (plan.subsidyShare === 1 ? "全額" : "一半") + "）" : "") + "，之後";
         }
-        loanLine = '<p class="muted">' + esc(plan.loanProduct || "貸款") + "：" + graceText +
-          esc(plan.termMonths) + " 期每月 " + money(summary.monthly_payment_twd) +
+        loanLine = '<p class="muted">' + (conditional ? "依學生自報條件試算，" : "") + esc(plan.loanProduct || "貸款") + "：" + graceText +
+          esc(plan.termMonths) + " 期每月 " + money(monthlyShown) +
           "（年利率 " + pctText(plan.graceRate) + "／" + pctText(plan.annualRate) + "）" +
           (plan.burdenPercent === null ? "" : "，負擔比 " + plan.burdenPercent + "% " + dsrTag(C.dsrLight(plan.burdenPercent))) + "。不保證核貸。</p>";
       }
@@ -365,7 +380,10 @@
       // 第四張卡：確定時是建議貸款；還有待確認時改放暫估缺口（已知小計已經在第一張，不重複放暫估總額）。
       var lastLabel = "建議貸款（假設）";
       var lastValue = summary.loan_amount_twd === null ? "尚未確定" : money(summary.loan_amount_twd);
-      if (!summary.complete && summary.reference_only) {
+      if (conditional) {
+        lastLabel = "建議貸款（條件試算）";
+        lastValue = money(plan.loanAmount);
+      } else if (!summary.complete && summary.reference_only) {
         lastLabel = "預估缺口（非確定值）";
         lastValue = money(summary.reference_only.gap);
       }
@@ -382,6 +400,14 @@
             (summary.monthly_payment_twd !== null ? "建議貸款 " + money(summary.loan_amount_twd) + "，攤還期每月應繳約 " + money(summary.monthly_payment_twd) + "。" : "") +
             (summary.loan_shortfall_twd > 0 ? "缺口超過貸款額度上限，不足的 " + money(summary.loan_shortfall_twd) + " 需另行籌措。" : "")
           : "確定總額 " + money(summary.final_total_twd) + "，可用資金足以支應，無須貸款。";
+      } else if (conditional) {
+        answer = "依學生自報試算（非確定值）：總成本 " + money(plan.finalTotal) +
+          (plan.confirmedGap > 0
+            ? "，扣除可用資金後缺口 " + money(plan.confirmedGap) + "。" +
+              (plan.monthlyPayment !== null ? "建議貸款 " + money(plan.loanAmount) + "，攤還期每月約 " + money(plan.monthlyPayment) + "。" : "") +
+              (plan.loanShortfall > 0 ? "缺口超過貸款額度上限，不足的 " + money(plan.loanShortfall) + " 需另行籌措。" : "")
+            : "，可用資金足以支應，無須貸款。") +
+          "取得校方確認後才會成為確定值。";
       } else if (scenario.complete) {
         answer = "各項金額均已填列，惟 E 審查尚未通過，確定值暫不揭露。";
       } else if (summary.reference_only) {
@@ -393,13 +419,16 @@
         '<article class="card"><p class="c-answer">' + answer + "</p>" +
         '<div class="c-more">' + goTab("cost", "檢視費用明細") + goTab("loan", "檢視貸款方案") + goTab("scenario", "檢視情境分析") + "</div></article>" +
         '<div class="kpis"><div class="kpi"><span>已知小計</span><strong>' + money(summary.known_subtotal_twd) + "</strong></div>" +
-        '<div class="kpi alt"><span>確定總額</span><strong>' + (summary.final_total_twd === null ? "尚未確定" : money(summary.final_total_twd)) + "</strong></div>" +
-        '<div class="kpi alt"><span>確定缺口</span><strong>' + (summary.confirmed_gap_twd === null ? "尚未確定" : money(summary.confirmed_gap_twd)) + "</strong></div>" +
+        (conditional
+          ? '<div class="kpi alt"><span>總額（條件試算）</span><strong>' + money(plan.finalTotal) + "</strong></div>" +
+            '<div class="kpi alt"><span>缺口（條件試算）</span><strong>' + money(plan.confirmedGap) + "</strong></div>"
+          : '<div class="kpi alt"><span>確定總額</span><strong>' + (summary.final_total_twd === null ? "尚未確定" : money(summary.final_total_twd)) + "</strong></div>" +
+            '<div class="kpi alt"><span>確定缺口</span><strong>' + (summary.confirmed_gap_twd === null ? "尚未確定" : money(summary.confirmed_gap_twd)) + "</strong></div>") +
         '<div class="kpi warn"><span>' + lastLabel + "</span><strong>" + lastValue + "</strong></div></div>" +
         nextStepsCard(model);
       $("c-results").innerHTML =
         // 總覽已經有一句結論，頂端提醒只在 E 擋下（有原因要讀）時才放；其他主題照常放。
-        pane((scenario.complete && !summary.complete ? "overview " : "") + "cost loan scenario", banner) +
+        pane((scenario.complete && !summary.complete && !conditional ? "overview " : "") + "cost loan scenario", banner) +
         pane("overview cost", rejectedNote) +
         pane("overview loan", loanNotes) +
         pane("overview", overview) +

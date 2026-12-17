@@ -27,6 +27,13 @@ function check(name, fn) {
 }
 
 function clone(x) { return JSON.parse(JSON.stringify(x)); }
+/** 模擬學生已在 A 給了財務授權（跟 Coordinator.demoCase 相同），否則協調者只回公開選校資訊。 */
+function withConsent(state) {
+  state.consent = Coordinator.demoCase().consent;
+  return state;
+}
+function byModuleA(result) { return result.agents.filter(function (a) { return a.module === "A"; })[0]; }
+
 var FX = 41.0;
 
 check("工具表：8 個唯讀工具，名稱與 agent_c 的 fin-calc-mcp 相同", function () {
@@ -244,27 +251,48 @@ check("說明禁用字與 agent_c BANNED 相同；「不保證」照樣可以", 
 
 // ---------- 接到 team 的 agent 與頁面 ----------
 
-check("C agent：走固定流程產生共用信封，explanation_by 記錄說明作者，工具層總成本與頁面計算器一致", function () {
-  var result = Coordinator.runSync(Coordinator.demoCase());
+check("C agent：走固定流程產生共用信封，plan_id 與 revision 沿用 A 的快照，explanation_by 記錄說明作者", function () {
+  // 一校一份快照（A 的 validCost 就是這樣核對）：信封要帶同一個 plan_id 與 revision。
+  var state = Coordinator.demoCase();
+  state.selected = ["glasgow"];
+  var result = Coordinator.runSync(state);
   var cost = result.agents.filter(function (a) { return a.module === "C"; })[0];
   assert.strictEqual(cost.data.c_state, "completed");
   var env = cost.data.envelope;
   assert.strictEqual(env.agent, "C");
   assert.strictEqual(env.payload.explanation_by, "rule");
   assert.strictEqual(env.payload.explanation, cost.summary);
+  var snap = byModuleA(result).data.snapshots.glasgow.snapshot;
+  assert.strictEqual(env.plan_id, snap.plan_id);
+  assert.strictEqual(env.revision, snap.revision);
   Object.keys(cost.data.plans).forEach(function (key) {
     var entry = cost.data.plans[key];
     if (entry.released) assert.strictEqual(entry.tools_check.consistent, true, key);
   });
-  assert.ok(/貸款方案（每個方案都借 (NT\$[0-9,]+) 來比，以下月付都是借 \1 的月付，先看月付負擔再比總利息，不保證核貸）/.test(cost.summary));
-  assert.ok(cost.summary.indexOf("不得拆單規避申報") >= 0);
+  // 示範個案的校方保險是學生自報：A 不放行確定值，說明只寫原因，不出貸款金額。
+  assert.ok(cost.summary.indexOf("的貸款比較：尚未確定") >= 0, cost.summary);
+  assert.ok(cost.summary.indexOf("必要費用仍是學生自報，尚未核驗") >= 0, cost.summary);
+});
+
+check("C agent 的貸款比較說明：寫明比較金額、各方案還差多少、比較金額低於需要貸款時提醒；結匯申報提醒", function () {
+  var Cost = require("../agents/cost-agent.js");
+  var req = clone(HW2);
+  req.profile.own_funds_twd = 0;
+  req.profile.family_support_twd = 500000;
+  var school = P.runC(req).envelope.payload.schools[0];
+  var text = Cost.toolText({ school: "示意大學" }, school);
+  var cmp = school.loans[0].loan_amount;
+  assert.ok(/貸款方案（每個方案都借 (NT\$[0-9,]+) 來比，以下月付都是借 \1 的月付，先看月付負擔再比總利息，不保證核貸）/.test(text), text);
+  assert.ok(text.indexOf("只靠這個方案還差 " + Base.twd(school.loans[0].shortfall_twd)) >= 0, text);
+  assert.ok(cmp < school.loan_amount && text.indexOf("比較金額低於需要貸款的 " + Base.twd(school.loan_amount)) >= 0, text);
+  assert.ok(text.indexOf("不得拆單規避申報") >= 0);
 });
 
 check("C agent：還有待確認時信封是 insufficient，說明只寫還缺什麼，不出貸款金額", function () {
   var state = G.createState();
   Object.assign(state.profile, { intakeYear: "2027", savings: "500000", family: "1000000", monthlyCap: "20000" });
   state.selected = ["glasgow"];
-  var result = Coordinator.runSync(state);
+  var result = Coordinator.runSync(withConsent(state));
   var cost = result.agents.filter(function (a) { return a.module === "C"; })[0];
   assert.strictEqual(cost.data.envelope.status, "insufficient");
   assert.ok(cost.summary.indexOf("的貸款比較：尚未確定") >= 0);
@@ -275,7 +303,7 @@ check("匯率快照共用：引導流程選了快照，A 發布、C 信封與 C 
   var state = G.demoState();
   state.profile.fxSnapshotId = "fx_20261202_1000";
   state.profile.fxRate = "41.2";
-  var result = Coordinator.runSync(state);
+  var result = Coordinator.runSync(withConsent(state));
   var cost = result.agents.filter(function (a) { return a.module === "C"; })[0];
   assert.strictEqual(cost.data.envelope.payload.fx_snapshot_id, "fx_20261202_1000");
   var html = G.renderHtml(Object.assign(G.createState(), { step: 1 }));
@@ -309,7 +337,7 @@ check("畫面 C 頁：金額都填了但 E 沒放行時，信封帶 hold 是 ins
   assert.ok(html.indexOf("&quot;total_cost_twd&quot;") < 0, "信封不能有總成本");
 });
 
-check("C 頁填了保險金額與來源（學生自報）就能放行：確定總額、核對一致、信封 ok；下一步會提醒填來源", function () {
+check("C 頁填了保險金額與來源（學生自報）：A 不放行確定值，改顯示條件試算；信封 insufficient 並寫明原因", function () {
   var app = loadApp();
   var html = app.html("c-results");
   assert.ok(html.indexOf("兩者皆須於「來源」填寫網址或回函日期") >= 0);
@@ -319,9 +347,10 @@ check("C 頁填了保險金額與來源（學生自報）就能放行：確定�
   assert.ok(html.indexOf("<span>確定總額</span><strong>尚未確定</strong>") >= 0, "沒有來源仍待確認");
   app.set("ins-src", "校方 2026-11-20 回信");
   html = app.html("c-results");
-  assert.ok(/<span>確定總額<\/span><strong>NT\$/.test(html), "有來源就放行");
-  assert.ok(html.indexOf("核對一致") >= 0);
-  assert.ok(html.indexOf("共用信封 c_result（completed・ok）") >= 0);
+  assert.ok(html.indexOf("<span>確定總額</span>") < 0, "學生自報不顯示確定總額");
+  assert.ok(/<span>總額（條件試算）<\/span><strong>NT\$/.test(html), "有來源就顯示條件試算");
+  assert.ok(html.indexOf("共用信封 c_result（completed・insufficient）") >= 0);
+  assert.ok(html.indexOf("必要費用仍是學生自報，尚未核驗") >= 0);
   assert.ok(html.indexOf("學生自報") >= 0);
 });
 

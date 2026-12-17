@@ -248,7 +248,7 @@ check("C 頁主題分頁：五個主題都在；每個欄位都歸到主題；�
   assert.strictEqual(app.html("c-results"), c);
 });
 
-check("C 頁總覽：E 沒放行時結論不寫確定值；放行後寫確定總額與缺口", function () {
+check("C 頁總覽：E 沒放行時結論不寫確定值；保險來源是學生自報時，A 不放行確定值，改寫條件試算", function () {
   var app = loadApp();
   app.set("ins-flag", "extra");
   app.set("ins-amt", "500");
@@ -257,8 +257,10 @@ check("C 頁總覽：E 沒放行時結論不寫確定值；放行後寫確定總
   app.set("ins-src", "校方 2026-11-20 回信");
   var c = app.html("c-results");
   var answer = /<p class="c-answer">([^<]*)/.exec(c)[1];
-  var total = /<span>確定總額<\/span><strong>([^<]*)/.exec(c)[1];
-  assert.ok(answer.indexOf("確定總額 " + total) === 0, answer);
+  var total = /<span>總額（條件試算）<\/span><strong>([^<]*)/.exec(c)[1];
+  assert.ok(answer.indexOf("依學生自報試算（非確定值）：總成本 " + total) === 0, answer);
+  assert.ok(answer.indexOf("確定總額") < 0 && answer.indexOf("確定缺口") < 0, answer);
+  assert.ok(c.indexOf("依學生自報的條件試算") >= 0);
 });
 
 check("C 頁總覽：缺口超過貸款上限時，結論寫出不足額", function () {

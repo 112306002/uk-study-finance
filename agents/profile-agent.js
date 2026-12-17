@@ -15,12 +15,13 @@
       require("../modules/a/aggregate.js"),
       require("../modules/b/programmes.js"),
       require("../modules/guided/flow.js"),
-      require("../modules/c/engine.js")
+      require("../modules/c/engine.js"),
+      require("../modules/a/profile.js")
     );
   } else {
-    root.ProfileAgent = factory(root.AgentBase, root.AModule, root.BModule, root.GuidedFlow, root.CModule);
+    root.ProfileAgent = factory(root.AgentBase, root.AModule, root.BModule, root.GuidedFlow, root.CModule, root.AProfile);
   }
-})(typeof globalThis !== "undefined" ? globalThis : this, function (Base, A, B, G, C) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (Base, A, B, G, C, P) {
   "use strict";
 
   var twd = Base.twd;
@@ -31,7 +32,8 @@
   }
 
   /** 跟引導流程 evaluate 相同的輸入，交給 A.buildStudentPlan。 */
-  function publish(state, key, v) {
+  function publish(state, key, v, ctx) {
+    ctx = ctx || {};
     // 從 C 頁帶來的資料：頁面已經用 C 頁表單算好快照（含改過的學費、已付訂金、月收入、寬限期等），直接沿用，
     // 讓 AI 助理的數字跟 C 頁一致。
     if (state.prebuilt && state.prebuilt[key]) {
@@ -40,7 +42,7 @@
       pre.awarded_school_scholarships = pre.awarded_school_scholarships || [];
       return pre;
     }
-    var programme = B.buildOutput(key);
+    var programme = ctx.programmes ? Base.clone(ctx.programmes[key]) : B.buildOutput(key);
     if (!programme || !programme.tuition || programme.tuition.amount == null) {
       return { ok: false, error: "這個學程還不能試算。", programme: programme ? { school_name_zh: programme.school_name_zh } : null };
     }
@@ -57,7 +59,10 @@
       awardedWaiverGbp: waiverGbp,
       tuitionAssumption: yearMismatch,
       depositAssumption: yearMismatch,
-      snapshot_id: "snap-agent-" + programme.program_id,
+      plan_id: ctx.identity?.plan_id,
+      revision: ctx.identity?.revision,
+      published_at: ctx.identity?.published_at,
+      snapshot_id: ctx.identity?.snapshot_id || "snap-agent-" + programme.program_id,
       assumptions: {
         fxRate: v.fxRate,
         fxSnapshot: C.fxSnapshot(state.profile && state.profile.fxSnapshotId, "GBP"),
@@ -87,13 +92,23 @@
   function compute(ctx) {
     var state = (ctx && ctx.state) || {};
     var selected = (state.selected || []).slice();
-    var checked = G.validateProfile(state.profile || {}, { optional: state.optionalFields || [] });
+    var mode=ctx && ctx.profileMode || "existing-demo";
+    var checked = P.validateProfile(state.profile || {},{mode:mode,optional:state.optionalFields || []});
+    if (mode === "full-profile") {
+      return {
+        data:{demo:false,profile_ok:checked.ok,profile:P.reportProfile(checked.values),profile_errors:checked.errors,profile_missing:checked.missing,selected:selected,snapshots:{}},
+        pending:checked.missing.map(function(id){return {id:"profile-"+id,label:"個人資料缺漏："+id};}),
+        sources:[],template:checked.ok ? "標準畫像已完成檢查；財務試算轉接尚待整合。" : "個人資料還沒填好，請補齊必要欄位。"
+      };
+    }
     var v = checked.values;
     var data = {
       demo: !!state.demo,
       profile_ok: checked.ok,
       profile: v,
       profile_errors: checked.errors,
+      profile_missing: checked.missing,
+      standard_profile: P.reportProfile(P.fromDemoState(state)),
       selected: selected,
       snapshots: {},
     };
@@ -128,7 +143,7 @@
 
     var facts = { profile: v, snapshots: {} };
     selected.forEach(function (key) {
-      var published = publish(state, key, v);
+      var published = publish(state, key, v, ctx);
       data.snapshots[key] = published;
       var school = schoolOf(published.programme);
       if (!published.ok || !published.plan || published.plan.ok === false) {

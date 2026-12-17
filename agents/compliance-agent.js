@@ -7,11 +7,11 @@
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) {
-    module.exports = factory(require("./base.js"), require("../modules/e/review.js"));
+    module.exports = factory(require("./base.js"), require("../modules/e/review.js"), require("../modules/a/aggregate.js"));
   } else {
-    root.ComplianceAgent = factory(root.AgentBase, root.EModule);
+    root.ComplianceAgent = factory(root.AgentBase, root.EModule, root.AModule);
   }
-})(typeof globalThis !== "undefined" ? globalThis : this, function (Base, E) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (Base, E, A) {
   "use strict";
 
   var NOT_FINAL = Base.NOT_FINAL;
@@ -59,7 +59,8 @@
         return;
       }
       var lines = entry.plan.lines;
-      var review = E.review({ lines: lines, scenario: entry.scenario });
+      var published = ctx.a && ctx.a.snapshots && ctx.a.snapshots[key];
+      var review = A.reviewSnapshot(published, E.review) || E.review({ lines: lines, scenario: entry.scenario });
       var nameOf = {};
       lines.forEach(function (line) { nameOf[line.id] = line.name; });
       data.reviews[key] = review;

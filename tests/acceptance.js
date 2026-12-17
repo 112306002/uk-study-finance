@@ -522,6 +522,17 @@ check("未核定獎學金不進資金；核定的減免只扣一次，學費仍�
   assert.strictEqual(doubled.ok, false);
 });
 
+check("愛丁堡訂金來源日期分列，外部獎助資料不計入資金", function () {
+  var programme = B.buildOutput("edinburgh");
+  assert.strictEqual(programme.deposit.amount, 1500);
+  assert.strictEqual(programme.deposit.source.published, null);
+  assert.strictEqual(programme.deposit.source.also_published, "2026-10-06");
+  assert.strictEqual(programme.funding_reference.status, "已截止");
+  assert.strictEqual(programme.funding_reference.application_deadline, "2026-10-06");
+  assert.deepStrictEqual(B.awardState(programme, [programme.funding_reference.name]), []);
+  assert.strictEqual(studentPlan("edinburgh", { depositPaid: false }).scenario.funds.scholarship, 0);
+});
+
 check("D 格拉斯哥排除直接匯校；訂金與學費管道不同；沒有報價就不排名", function () {
   var tuition = D.compare({
     school_id: "glasgow",
@@ -668,7 +679,7 @@ check("C→E：plan.lines 帶 zeroEvidence，無此費用且有零費證據與�
   ], "S-zero-review");
   var line = pub.plan.lines.filter(function (item) { return item.id === "ins-01"; })[0];
   assert.strictEqual(line.zeroEvidence, true);
-  var review = E.review({ lines: pub.plan.lines, scenario: pub.scenario });
+  var review = A.reviewSnapshot(pub, E.review);
   assert.deepStrictEqual(review.blockers, []);
   assert.strictEqual(review.verdict, "PASS");
   var summary = A.summarize(pub, review);
@@ -888,6 +899,18 @@ else console.log("\nAll " + passed + " acceptance tests passed.");
 
 // C 情境模擬的驗收在 tests/scenarios.js。從這裡載入，CI 的 Acceptance tests 步驟就會一併跑到。
 console.log("");
+require("./a-profile.js");
+// A4 includes deferred async work; isolate it from the legacy agent suite.
+require("child_process").execFileSync(process.execPath,[require("path").join(__dirname,"a-consent.js")],{stdio:"inherit"});
+require("./a-release.js");
+require("./a-handoff.js");
+require("child_process").execFileSync(process.execPath,[require("path").join(__dirname,"a-workflow.js")],{stdio:"inherit"});
+require("child_process").execFileSync(process.execPath,[require("path").join(__dirname,"a-revision.js")],{stdio:"inherit"});
+require("./a-report.js");
+require("child_process").execFileSync(process.execPath,[require("path").join(__dirname,"a-decision.js")],{stdio:"inherit"});
+require("child_process").execFileSync(process.execPath,[require("path").join(__dirname,"a-integration.js")],{stdio:"inherit"});
+require("child_process").execFileSync(process.execPath,[require("path").join(__dirname,"a-city.js")],{stdio:"inherit"});
+require("child_process").execFileSync(process.execPath,[require("path").join(__dirname,"a-end-to-end.js")],{stdio:"inherit"});
 require("./scenarios.js");
 
 // C 的貸款條件（教育部留學貸款額度上限、寬限期、補貼）驗收在 tests/c-loan.js。
