@@ -1,5 +1,6 @@
 /**
  * 「AI 助理（試作）」分頁。只用 rule provider，在瀏覽器裡同步跑協調者，不呼叫任何外部 API。
+ * 每次打開這一頁就自動重跑；資料來源可以選引導流程、C 頁表單或示範用虛構個案。
  * 這個檔只管畫面：數字來自各模組，說明文字來自規則模板。
  */
 (function (root, factory) {
@@ -27,6 +28,14 @@
     return String(text || "").split("\n").map(function (line) { return "<p>" + esc(line) + "</p>"; }).join("");
   }
 
+  // 卡片平常只看第一段重點；其餘說明收進「完整說明」。
+  function summaryHtml(text) {
+    var lines = String(text || "").split("\n").filter(function (line) { return line.trim(); });
+    if (lines.length <= 1) return paragraphs(lines.join("\n"));
+    return paragraphs(lines[0]) +
+      '<details class="say"><summary>完整說明（' + lines.length + ' 段）</summary><div class="say-body">' + paragraphs(lines.slice(1).join("\n")) + "</div></details>";
+  }
+
   function sourceItem(source) {
     var label = esc(source.label);
     var body = source.url
@@ -51,7 +60,7 @@
     return '<article class="card ai-card" data-ai-agent="' + esc(result.agent) + '">' +
       "<h3>" + esc(result.title) + ' <span class="tag">' + esc(result.module) + " 模組</span>" +
       ' <span class="tag assumption">說明：規則模板</span></h3>' + rejected +
-      '<div class="ai-summary">' + paragraphs(result.summary) + "</div>" +
+      '<div class="ai-summary">' + summaryHtml(result.summary) + "</div>" +
       "<h4>待確認</h4>" + pending + sources +
       '<details><summary>模組原始輸出（data）</summary><pre class="ai-data">' + esc(JSON.stringify(result.data, null, 2)) + "</pre></details>" +
       "</article>";
@@ -70,24 +79,41 @@
     var order = result.trace.map(function (t) { return esc(t.module) + "（" + esc(t.phase) + "）"; }).join(" → ");
     return demo +
       '<article class="card"><h3>協調者</h3>' +
-      '<p class="fine">呼叫順序：' + order + "</p>" +
       "<h4>E 審核結論</h4>" + review +
+      '<details class="say"><summary>呼叫順序</summary><p class="fine say-body">' + order + "</p></details>" +
       '<p class="fine">' + esc(result.audit.ok ? "每段說明裡的數字都能在對應模組的輸出找到。" : "有說明沒通過最後檢查，請不要引用。") +
       " " + esc(Coordinator.DISCLAIMER) + "</p></article>" +
       result.agents.map(agentCard).join("");
   }
 
+  var CONSENT_HINT = "目前網站還沒有讓學生給財務授權的步驟，所以引導流程和 C 頁的資料先不能在這裡試算；可以先選「示範用虛構個案」。";
+  var SOURCES = [
+    { id: "guided", label: "引導流程填的資料" },
+    { id: "c", label: "C 頁表單" },
+    { id: "demo", label: "示範用虛構個案" },
+  ];
+
+  function sourceLabel(id) {
+    for (var i = 0; i < SOURCES.length; i++) if (SOURCES[i].id === id) return SOURCES[i].label;
+    return id;
+  }
+
   function renderHtml(view) {
-    var guidedReady = !!(view.guidedState && view.guidedState.selected && view.guidedState.selected.length);
+    var current = view.current;
+    var picker = SOURCES.filter(function (src) { return src.id !== "c" || view.hasCPage; }).map(function (src) {
+      var on = src.id === current;
+      return '<button class="btn' + (on ? "" : " secondary") + '" type="button" data-ai-source="' + src.id + '" aria-pressed="' + (on ? "true" : "false") + '">' +
+        esc(src.label) + "</button>";
+    }).join("");
     var html =
       '<div class="banner ai-notice" role="note">' + esc(NOTICE) + "</div>" +
-      '<p class="fine">五個 agent 各負責一個模組（A 個人資料與快照、B 選校、C 成本、D 付款與金融工具、E 合規），由協調者依序呼叫，再交給 E 審核。這一頁不會連到任何外部服務。</p>' +
-      '<div class="row-actions">' +
-      '<button class="btn" type="button" data-ai-action="run-demo">用「示範用虛構個案」執行</button>' +
-      '<button class="btn secondary" type="button" data-ai-action="run-guided">用我在引導流程填的資料執行</button>' +
-      (view.result ? '<button class="btn secondary" type="button" data-ai-action="clear">清除結果</button>' : "") +
-      "</div>" +
-      (guidedReady ? "" : '<p class="fine">引導流程還沒有選學程時，用自己的資料執行只會列出還缺什麼。</p>');
+      '<p class="fine"><b>自動執行</b>：每次打開這一頁，都用下面選的資料重跑一次。</p>' +
+      '<details class="say"><summary>這一頁怎麼運作</summary><p class="fine say-body">五個 agent 各負責一個模組（A 個人資料與快照、B 選校、C 成本、D 付款與金融工具、E 合規），由協調者依序呼叫，再交給 E 審核。這一頁不會連到任何外部服務。沒有特別選資料來源時，用你最近改過的那一份；都沒改過就用示範個案。引導流程與 C 頁的資料要先有財務授權才能試算。</p></details>' +
+      '<div class="row-actions" role="group" aria-label="資料來源">' + picker + "</div>";
+    if (current) html += '<p class="fine" data-ai-current="' + esc(current) + '">這次用的資料：' + esc(sourceLabel(current)) + "。</p>";
+    if (view.notes && view.notes.length) {
+      html += '<ul class="fine ai-notes">' + view.notes.map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("") + "</ul>";
+    }
     if (view.error) html += '<div class="banner bad">' + esc(view.error) + "</div>";
     if (view.result) html += resultHtml(view.result);
     return html;
@@ -95,43 +121,92 @@
 
   function mount(document) {
     var rootEl = document.getElementById("ai-root");
-    var view = { result: null, error: "", guidedState: null };
+    // picked：使用者自己選的來源；lastEdited：最近改過資料的地方；cPage：頁面提供的「C 頁表單 → 協調者輸入」轉換。
+    var view = { result: null, error: "", notes: [], picked: null, lastEdited: null, current: null, hasCPage: false };
+    var cPage = null;
 
     function guidedState() {
       var flow = (root && root.GuidedFlow) || G;
       return flow && flow.controller ? flow.controller.state : null;
     }
 
+    function pickSource() {
+      if (view.picked) return view.picked;
+      if (view.lastEdited === "c" && cPage) return "c";
+      if (view.lastEdited === "guided") return "guided";
+      // 沒選也沒改過資料：用示範個案。引導流程與 C 頁要等學生在 A 給了財務授權才能試算。
+      return "demo";
+    }
+
     function render() {
-      view.guidedState = guidedState();
+      view.hasCPage = !!cPage;
       rootEl.innerHTML = renderHtml(view);
     }
 
-    function run(state) {
+    function run() {
+      var source = pickSource();
+      view.current = source;
       view.error = "";
+      view.notes = [];
       try {
+        var state;
+        if (source === "demo") state = Coordinator.demoCase();
+        else if (source === "c") {
+          var built = cPage();
+          state = built.state;
+          view.notes = built.notes || [];
+        } else state = guidedState() || G.createState();
+        // 照 A 的授權規則跑（previewStudent）：沒有財務授權時只回公開選校資訊。
         view.result = Coordinator.previewStudent(state);
-        if (view.result.blocked) { view.error = view.result.reply; view.result = null; }
+        if (view.result.blocked) {
+          view.error = view.result.reply + (source === "demo" ? "" : CONSENT_HINT);
+          view.result = null;
+        }
       } catch (err) {
         view.result = null;
         view.error = "協調者執行失敗：" + (err && err.message ? err.message : err);
       }
     }
 
-    document.addEventListener("click", function (event) {
-      var btn = event.target && event.target.closest ? event.target.closest("[data-ai-action]") : null;
-      if (!btn) return;
-      var action = btn.getAttribute("data-ai-action");
-      if (action === "run-demo") run(Coordinator.demoCase());
-      else if (action === "run-guided") run(guidedState() || G.createState());
-      else if (action === "clear") { view.result = null; view.error = ""; }
-      else return;
+    /** 打開這一頁（或這一頁開著時資料變了）就用最新資料重跑。 */
+    function show() {
+      run();
       render();
+    }
+
+    document.addEventListener("click", function (event) {
+      var target = event.target && event.target.closest ? event.target : null;
+      var btn = target ? target.closest("[data-ai-source]") : null;
+      if (btn) {
+        view.picked = btn.getAttribute("data-ai-source");
+        show();
+        return;
+      }
+      // 舊版按鈕（data-ai-action）照樣能用。
+      var legacy = target ? target.closest("[data-ai-action]") : null;
+      if (!legacy) return;
+      var action = legacy.getAttribute("data-ai-action");
+      if (action === "run-demo" || action === "run-guided") {
+        view.picked = action === "run-demo" ? "demo" : "guided";
+        show();
+      } else if (action === "clear") {
+        view.result = null;
+        view.error = "";
+        render();
+      }
     });
 
     render();
-    return { view: view, render: render };
+    return {
+      view: view,
+      render: render,
+      show: show,
+      /** 頁面提供 C 頁表單的轉換：回傳 { state, notes }。 */
+      useCPage: function (fn) { cPage = fn; render(); },
+      /** 記下使用者最近改的是哪一份資料（"guided" 或 "c"）。 */
+      markEdited: function (source) { view.lastEdited = source; },
+    };
   }
 
-  return { PROVIDER: PROVIDER, NOTICE: NOTICE, renderHtml: renderHtml, mount: mount };
+  return { PROVIDER: PROVIDER, NOTICE: NOTICE, SOURCES: SOURCES, renderHtml: renderHtml, mount: mount };
 });

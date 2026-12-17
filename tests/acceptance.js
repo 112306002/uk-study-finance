@@ -808,7 +808,7 @@ check("畫面 C 頁：預設待確認時沒有確定總額；已知小計照常�
   assert.strictEqual(kpi(html, "確定總額"), "尚未確定");
   assert.strictEqual(kpi(html, "確定缺口"), "尚未確定");
   assert.ok(/^NT\$/.test(kpi(html, "已知小計")));
-  assert.ok(/^NT\$/.test(kpi(html, "暫估總額")));
+  assert.ok(/^NT\$/.test(kpi(html, "預估缺口（非確定值）")));
   assert.ok(html.indexOf("交給 A 的情境 JSON") >= 0);
 });
 
@@ -842,7 +842,8 @@ check("畫面 E 頁：比率顯示成百分比，不是 NT$0", function () {
   }
   assert.strictEqual(cell("臺銀個人網銀外匯匯出費率"), "0.05%");
   assert.strictEqual(cell("預備金比例"), "5%");
-  assert.strictEqual(cell("貸款年利率示例"), "3%");
+  assert.strictEqual(cell("教育部留學貸款寬限期後年利率"), "2.835%"); // 原本的「貸款年利率示例 3%」改成有來源的教育部利率
+  assert.strictEqual(cell("教育部留學貸款寬限期內年利率"), "3.085%");
   assert.strictEqual(cell("臺銀個人網銀外匯匯出最低費"), "NT$120");
   assert.strictEqual(cell("IHS 學生年費"), "£776");
   assert.ok(html.indexOf('<td class="num">NT$0</td>') < 0);
@@ -856,13 +857,13 @@ check("畫面：清空學費或訂金就先不算，不默默用公告價", func
   assert.strictEqual(app.value("tuition"), "34815");
   app.set("tuition", "");
   ["c-results", "page-a", "page-d"].forEach(function (id) {
-    assert.ok(app.html(id).indexOf("學費或訂金留空時先不算") >= 0, id);
+    assert.ok(app.html(id).indexOf("學費或訂金未填，暫不試算") >= 0, id);
   });
   assert.ok(app.html("c-results").indexOf("已知小計") < 0);
   app.set("tuition", "34815");
   assert.ok(app.html("c-results").indexOf("已知小計") >= 0);
   app.set("deposit", "");
-  assert.ok(app.html("c-results").indexOf("學費或訂金留空時先不算") >= 0);
+  assert.ok(app.html("c-results").indexOf("學費或訂金未填，暫不試算") >= 0);
   assert.ok(app.html("c-results").indexOf("已知小計") < 0);
 });
 
@@ -870,13 +871,13 @@ check("畫面：攤還期數 0／負數、預備金負數被擋", function () {
   var app = loadApp();
   ["0", "-12"].forEach(function (term) {
     app.set("term", term);
-    assert.ok(app.html("c-results").indexOf("攤還期數必須大於 0") >= 0, term);
+    assert.ok(app.html("c-results").indexOf("攤還期數須大於 0") >= 0, term);
     assert.ok(app.html("c-results").indexOf("已知小計") < 0);
   });
   app.set("term", "108");
   assert.ok(app.html("c-results").indexOf("已知小計") >= 0);
   app.set("reserve", "-0.05");
-  assert.ok(app.html("c-results").indexOf("預備金比例不能是負數") >= 0);
+  assert.ok(app.html("c-results").indexOf("預備金比例不得為負數") >= 0);
   assert.ok(app.html("c-results").indexOf("已知小計") < 0);
   app.set("reserve", "0");
   assert.ok(app.html("c-results").indexOf("已知小計") >= 0);
@@ -911,6 +912,21 @@ require("child_process").execFileSync(process.execPath,[require("path").join(__d
 require("child_process").execFileSync(process.execPath,[require("path").join(__dirname,"a-city.js")],{stdio:"inherit"});
 require("child_process").execFileSync(process.execPath,[require("path").join(__dirname,"a-end-to-end.js")],{stdio:"inherit"});
 require("./scenarios.js");
+
+// C 的貸款條件（教育部留學貸款額度上限、寬限期、補貼）驗收在 tests/c-loan.js。
+console.log("");
+require("./c-loan.js");
+
+// 從 agent_c 搬過來的 C 功能（貸款比較、燈號、利率情境、結匯、匯率快照、說明重試）在 tests/c-agentc.js。
+console.log("");
+require("./c-agentc.js");
+
+// C 的 fin-calc 工具層與固定 7 步流程（照 agent_c 的 MCP 框架；含 HW2 計算範例逐格核對）在 tests/c-tools.js。
+console.log("");
+require("./c-tools.js");
+
+// 網站版即時匯率（假的 fetch，不連網）在 tests/c-fx-live.js。
+require("./c-fx-live.js");
 
 // 引導流程的驗收在 tests/guided-flow.js，同樣從這裡載入。
 console.log("");

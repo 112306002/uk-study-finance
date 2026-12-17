@@ -105,7 +105,7 @@ check("分頁：引導流程排第一個且預設開啟，原有五個分頁都�
   assert.ok(/data-page="g" aria-current="page"/.test(nav));
   assert.ok(/<section id="page-g">/.test(html), "引導流程頁預設不隱藏");
   ["a", "b", "c", "d", "e"].forEach(function (p) {
-    assert.ok(new RegExp('<section id="page-' + p + '" class="hidden">').test(html), "page-" + p + " 預設隱藏");
+    assert.ok(new RegExp('<section id="page-' + p + '" class="hidden"[^>]*>').test(html), "page-" + p + " 預設隱藏");
   });
   assert.ok(!/https?:\/\/[^"]+\.(js|css)"/.test(html), "不載入外部腳本或樣式");
   var ui = open();
@@ -304,7 +304,7 @@ check("選 (a) 自報來源：保留算術與標示，A 不放行確定值", fun
   assert.strictEqual(model.summary.loan_amount_twd, null);
   assert.strictEqual(model.plan.loanAmount, GLASGOW_LOAN);
   assert.strictEqual(model.summary.monthly_payment_twd, null);
-  assert.strictEqual(model.plan.monthlyPayment, C.monthlyPayment(GLASGOW_LOAN, 0.03, 108));
+  assert.strictEqual(model.plan.monthlyPayment, C.monthlyPayment(GLASGOW_LOAN, C.MOE_LOAN.rate, 108)); // 預設改用教育部留學貸款寬限期後利率
   assert.strictEqual(model.sim.confirmed, false);
   var ins = model.plan.lines.filter(function (l) { return l.id === "school-insurance"; })[0];
   assert.strictEqual(ins.inclusion, "none");
@@ -481,8 +481,8 @@ check("已核定獎學金（台幣）計入資金，並出現落空與最壞情�
   assert.strictEqual(model.summary.confirmed_gap_twd, null);
   assert.strictEqual(model.plan.confirmedGap, GLASGOW_GAP - 200000);
   var ids = model.sim.scenarios.map(function (s) { return s.id; });
-  assert.deepStrictEqual(ids, ["baseline", "fx-up", "fx-down", "scholarship-lost", "worst"]);
-  var lost = model.sim.scenarios[3];
+  assert.deepStrictEqual(ids, ["baseline", "fx-up", "fx-down", "rate-up", "scholarship-lost", "worst"]);
+  var lost = model.sim.scenarios[4];
   assert.strictEqual(lost.confirmedGap, null);
   assert.strictEqual(Math.round((lost.knownSubtotal - lost.available) * 100) / 100, GLASGOW_GAP);
   state.step = 3;

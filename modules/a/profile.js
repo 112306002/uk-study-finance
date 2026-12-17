@@ -39,7 +39,7 @@
       var ok=Object.keys(errors).length === 0;
       return {ok:ok,missing:missing,errors:errors,values:ok ? reportProfile(profile) : null};
     }
-    var checked=G.validateProfile(profile || {});
+    var checked=G.validateProfile(profile || {},{optional:opts && opts.optional});
     return {ok:checked.ok,missing:Object.keys(checked.errors),errors:checked.errors,values:checked.values};
   }
   var ID=["plan_id","revision"];

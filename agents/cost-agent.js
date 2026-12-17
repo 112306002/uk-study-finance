@@ -9,19 +9,19 @@
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) {
-    module.exports = factory(require("./base.js"), require("../modules/c/engine.js"), require("../modules/a/aggregate.js"));
+    module.exports = factory(require("./base.js"), require("../modules/c/engine.js"), require("../modules/c/pipeline.js"), require("../modules/a/aggregate.js"));
   } else {
-    root.CostAgent = factory(root.AgentBase, root.CModule, root.AModule);
+    root.CostAgent = factory(root.AgentBase, root.CModule, root.CPipeline, root.AModule);
   }
-})(typeof globalThis !== "undefined" ? globalThis : this, function (Base, C, A) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (Base, C, P, A) {
   "use strict";
 
   var twd = Base.twd;
   var gbp = Base.gbp;
   var NOT_FINAL = Base.NOT_FINAL;
   var SELF_REPORTED = "學生自報，非本站查證";
-  var PLAN_CONFIRMED_KEYS = ["finalTotal", "confirmedGap", "loanAmount", "monthlyPayment", "graceInterestMonthly", "burdenPercent", "reference"];
-  var SCENARIO_CONFIRMED_KEYS = ["final_total_twd", "confirmed_gap_twd", "loan_amount_twd", "monthly_payment_twd", "grace_interest_monthly_twd", "burden_percent", "reference_only"];
+  var PLAN_CONFIRMED_KEYS = ["finalTotal", "confirmedGap", "loanAmount", "loanNeeded", "loanShortfall", "monthlyPayment", "graceInterestMonthly", "graceInterestStudentMonthly", "burdenPercent", "reference"];
+  var SCENARIO_CONFIRMED_KEYS = ["final_total_twd", "confirmed_gap_twd", "loan_amount_twd", "loan_needed_twd", "loan_shortfall_twd", "monthly_payment_twd", "grace_interest_monthly_twd", "grace_interest_student_monthly_twd", "burden_percent", "reference_only"];
 
   function money(amount, currency) {
     return currency === "GBP" ? gbp(amount) : twd(amount);
@@ -59,6 +59,43 @@
     PLAN_CONFIRMED_KEYS.forEach(function (k) { if (copy.plan && k in copy.plan) copy.plan[k] = null; });
     SCENARIO_CONFIRMED_KEYS.forEach(function (k) { if (copy.scenario && k in copy.scenario) copy.scenario[k] = null; });
     return copy;
+  }
+
+  // 規則模板的結果要固定：產生時間取快照的發布時間，不用當下時鐘。
+  function generatedAt(entries) {
+    var times = entries.map(function (e) { return e.published.snapshot && e.published.snapshot.published_at; }).filter(Boolean).sort();
+    return times.length ? times[times.length - 1] : null;
+  }
+
+  // 工具層結果的說明：貸款方案排序、負擔比燈號、結匯申報。沒放行的學校只寫還缺什麼。
+  function toolText(entry, school) {
+    var name = entry.school;
+    var parts = [];
+    if (school.status !== "ok") {
+      var missing = (school.missing_fields || []).map(function (m) { return m.label; });
+      parts.push(name + "的貸款比較：" + NOT_FINAL + "（" + (missing.length ? "還缺 " + missing.join("、") : school.note) + "）。");
+    } else if (school.loans.length) {
+      var list = school.loans.map(function (o) {
+        var d = o.stress ? o.stress.dsr : o.dsr;
+        return o.rank + ". " + o.name + (o.max_loan_twd > o.loan_amount ? "（最多可借 " + twd(o.max_loan_twd) + "）" : "") + "：攤還月付 " + twd(o.monthly) +
+          (o.stress ? "（利率只有下限，保守月付 " + twd(o.stress.monthly) + "）" : "") +
+          "、學生總利息 " + twd(o.stress ? o.stress.total_interest_student : o.total_interest_student) +
+          (d.dsr === null ? "、負擔比無法判斷" : "、負擔比 " + Base.pct(d.dsr * 100) + "（" + d.label + "）") +
+          (o.shortfall_twd > 0 ? "；只靠這個方案還差 " + twd(o.shortfall_twd) + "，需要另行籌措" : "");
+      });
+      var same = school.loans[0].loan_amount;
+      parts.push(name + "的貸款方案（每個方案都借 " + twd(same) + " 來比，以下月付都是借 " + twd(same) +
+        " 的月付，先看月付負擔再比總利息，不保證核貸）：" + list.join("；") + "。");
+      if (same < school.loan_amount) {
+        parts.push("比較金額低於需要貸款的 " + twd(school.loan_amount) + "，實際借更多時月付會更高。");
+      }
+    } else {
+      parts.push(name + "：可用資金足以支應，不需要貸款。");
+    }
+    if (school.fx_settlement && school.fx_settlement.needs_declaration) {
+      parts.push("學費一次結匯約 " + twd(school.fx_settlement.suggested_amount_twd) + "，達申報門檻：要填外匯收支申報書，不得拆單規避申報。");
+    }
+    return parts.join("");
   }
 
   function compute(ctx) {
@@ -156,9 +193,15 @@
       if (released) {
         var result = "E 審查通過，確定值：總成本 " + twd(plan.finalTotal) + "，缺口 " + twd(plan.confirmedGap);
         if (plan.loanAmount > 0) {
-          result += "，建議貸款額 " + twd(plan.loanAmount) + "（缺口向上取整到萬元）";
+          if (plan.loanShortfall > 0) {
+            // 缺口超過額度上限：建議貸款額是上限，不是缺口取整，不足的部分要另外寫出來。
+            result += "，需要貸款 " + twd(plan.loanNeeded) + "（缺口向上取整到萬元），但" + (plan.loanProduct || "貸款") +
+              "額度上限 " + twd(plan.loanCap) + "，建議貸款額 " + twd(plan.loanAmount) + "，不足的 " + twd(plan.loanShortfall) + " 需要另行籌措";
+          } else {
+            result += "，建議貸款額 " + twd(plan.loanAmount) + "（缺口向上取整到萬元）";
+          }
           if (Base.isNum(plan.monthlyPayment)) {
-            result += "，估算月付 " + twd(plan.monthlyPayment) + "（年利率 " + Base.pct(plan.annualRate * 100) + "、" +
+            result += "，借 " + twd(plan.loanAmount) + " 的估算月付 " + twd(plan.monthlyPayment) + "（年利率 " + Base.pct(plan.annualRate * 100) + "、" +
               Base.num(plan.termMonths) + " 期，都是假設，不保證核貸）";
           }
           result += "。";
@@ -190,6 +233,42 @@
       }
     });
 
+    // 固定 7 步流程（照 agent_c）：把已發布的方案交給 CPipeline，經 fin-calc 工具層算出共用信封。
+    // E 沒有 PASS 的學校帶 hold，流程只回 insufficient，不出確定值。
+    var entries = keys.filter(function (key) { return data.plans[key] && data.plans[key].ok; }).map(function (key) {
+      return { key: key, published: snapshots[key], released: data.plans[key].released, hold: data.plans[key].release_note };
+    });
+    if (entries.length) {
+      // 信封沿用 A 快照的 plan_id 與 revision，A 才能核對這份信封是同一個方案（A 的 validCost）。
+      // 各校快照不同方案時（舊的多校路徑）才自己組一個編號。
+      var snaps = entries.map(function (e) { return e.published.snapshot || {}; });
+      var samePlan = snaps.every(function (s) { return s.plan_id && s.plan_id === snaps[0].plan_id && s.revision === snaps[0].revision; });
+      var run = P.runC(P.requestFromPublished(entries, {
+        plan_id: samePlan ? snaps[0].plan_id : "plan-" + keys.join("-"),
+        revision: samePlan && Number.isSafeInteger(snaps[0].revision) ? snaps[0].revision : null,
+        livingMonths: Base.isNum(profile.livingMonths) ? profile.livingMonths : null,
+      }), { now: ctx.now || generatedAt(entries) });
+      data.c_state = run.state;
+      data.envelope = run.envelope || null;
+      if (run.envelope) {
+        run.envelope.payload.schools.forEach(function (school) {
+          var entry = data.plans[school.school_id];
+          if (!entry) return;
+          entry.c_result = school;
+          // 工具層和 team 計算器各算一次總成本，兩邊要對得上（差 1 元以內是捨入）。
+          if (school.status === "ok") {
+            entry.tools_check = {
+              total_cost_twd: school.total_cost_twd,
+              plan_total_twd: entry.plan.finalTotal,
+              consistent: Math.abs(school.total_cost_twd - entry.plan.finalTotal) <= 1,
+            };
+          }
+          facts.plans[school.school_id] = entry.released ? entry : hideConfirmed(entry);
+          text.push(toolText(entry, school));
+        });
+      }
+    }
+
     return {
       data: data,
       facts: facts,
@@ -200,5 +279,7 @@
     };
   }
 
-  return Base.makeAgent({ id: "cost", module: "C", title: "成本、缺口與情境模擬（C）", compute: compute });
+  var agent = Base.makeAgent({ id: "cost", module: "C", title: "成本、缺口與情境模擬（C）", compute: compute });
+  agent.toolText = toolText; // 給測試直接檢查貸款比較的說明文字
+  return agent;
 });

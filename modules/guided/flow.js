@@ -46,15 +46,15 @@
     { id: "family", group: "funds", label: "家庭支援（台幣）", kind: "num", required: true, zeroOk: true, placeholder: "沒有請填 0" },
     { id: "awardedTwd", group: "funds", label: "已核定獎學金（台幣）", kind: "num", placeholder: "沒有就留空", hint: "只填已經拿到核定通知的。還在申請中的不要填，不會計入資金。校方學費減免請在第 2 步勾選，不要在這裡再填一次。" },
     { id: "otherScholarshipTwd", group: "funds", label: "其他已入帳獎學金（台幣）", kind: "num", placeholder: "沒有就留空", hint: "錢已經入帳的才填。留空表示沒有。" },
-    { id: "fxRate", group: "fx", label: "匯率假設（1 英鎊換多少台幣）", kind: "num", required: true, positive: true, def: "41", tag: "假設", hint: "預設 41 是試算示例，不是即時牌價，可以改。" },
+    { id: "fxRate", group: "fx", label: "匯率假設（1 英鎊換多少台幣）", kind: "num", required: true, positive: true, def: "41", tag: "假設", hint: "打開網頁時會自動換成今天的市場參考價（市場中間價，不是銀行賣出價）；抓不到時用 41 試算。可以改。" },
     { id: "monthlyCap", group: "fx", label: "可接受的每月還款上限（台幣）", kind: "num", required: true, positive: true, placeholder: "例如 15000", hint: "第 3 步會拿估算月付跟這個上限比。" },
     { id: "livingMonthly", group: "more", label: "每月生活費（英鎊）", kind: "num", required: true, zeroOk: true, def: "1500", tag: "假設", hint: "預設 1,500 是示例，不是官價。" },
     { id: "livingMonths", group: "more", label: "生活費月數", kind: "int", required: true, positive: true, def: "12", tag: "假設" },
     { id: "otherGbp", group: "more", label: "其他外幣支出（英鎊）", kind: "num", required: true, zeroOk: true, def: "0", tag: "假設" },
     { id: "twdExpenses", group: "more", label: "台幣支出，如機票（台幣）", kind: "num", required: true, zeroOk: true, def: "55000", tag: "假設" },
     { id: "reservePct", group: "more", label: "預備金比例（%）", kind: "num", required: true, zeroOk: true, def: "5", tag: "假設", hint: "換算後的合計再加這個比例。不留預備金請填 0。" },
-    { id: "ratePct", group: "more", label: "貸款年利率（%）", kind: "num", required: true, zeroOk: true, def: "3", tag: "假設", hint: "預設 3% 不是銀行報價，不保證核貸。" },
-    { id: "termMonths", group: "more", label: "貸款攤還期數（月）", kind: "int", required: true, positive: true, def: "108", tag: "假設", positiveMsg: "攤還期數必須大於 0。0 期或負數算不出月付，不能顯示成月付 0。" },
+    { id: "ratePct", group: "more", label: "貸款年利率（%，寬限期後）", kind: "num", required: true, zeroOk: true, def: "2.835", tag: "教育部", tagClass: "sourced", hint: "教育部留學貸款：郵政一年期定儲機動利率 1.685%＋加碼 1.15%，機動計息，實際以承貸銀行為準。寬限期 3 年只繳息（利率 3.085%），額度上限 120 萬。不保證核貸。" },
+    { id: "termMonths", group: "more", label: "寬限期後攤還期數（月）", kind: "int", required: true, positive: true, def: "108", tag: "教育部", tagClass: "sourced", positiveMsg: "攤還期數必須大於 0。0 期或負數算不出月付，不能顯示成月付 0。" },
   ];
   var GROUPS = [
     { id: "basic", title: "入學與課程" },
@@ -62,6 +62,12 @@
     { id: "fx", title: "匯率與還款能力" },
     { id: "more", title: "生活費與貸款假設（已有預設，可以改）" },
   ];
+
+  // 教育部留學貸款（碩士）：寬限期、寬限期利率、額度上限照教育部；
+  // 引導流程沒有問家庭年收入，所以不算寬限期利息補貼（保守估計）。
+  function loanFor(v) {
+    return C.moeLoanInput({ degree: "master", annualRate: v.ratePct / 100, termMonths: v.termMonths });
+  }
 
   function isBlank(v) {
     return v === null || v === undefined || String(v).trim() === "";
@@ -74,7 +80,7 @@
   }
 
   function createState() {
-    var profile = { fxShockPct: "10" };
+    var profile = { fxShockPct: "10", fxSnapshotId: "" };
     FIELDS.forEach(function (f) { profile[f.id] = f.def || ""; });
     return {
       step: 1,
@@ -88,15 +94,17 @@
     };
   }
 
-  function validateProfile(profile) {
+  // opts.optional：這次可以留空的欄位（例如從 C 頁帶資料時，C 頁沒有「每月還款上限」）。
+  function validateProfile(profile, opts) {
     var errors = {};
     var values = {};
+    var optional = (opts && opts.optional) || [];
     FIELDS.forEach(function (f) {
       var raw = profile[f.id];
       var name = "「" + f.label + "」";
       if (isBlank(raw)) {
         values[f.id] = null;
-        if (f.required) errors[f.id] = name + "不能留空。" + (f.zeroOk ? "若這次是 0，請填 0，空白不會被當成 0。" : "");
+        if (f.required && optional.indexOf(f.id) < 0) errors[f.id] = name + "不能留空。" + (f.zeroOk ? "若這次是 0，請填 0，空白不會被當成 0。" : "");
         return;
       }
       var n = Number(String(raw).trim());
@@ -206,6 +214,7 @@
       snapshot_id: "snap-guided-" + programme.program_id,
       assumptions: {
         fxRate: v.fxRate,
+        fxSnapshot: C.fxSnapshot(state.profile.fxSnapshotId, "GBP"),
         reserveRate: v.reservePct / 100,
         livingMonthlyGbp: v.livingMonthly,
         livingMonths: v.livingMonths,
@@ -215,7 +224,7 @@
         family: v.family,
         manualScholarshipTwd: awardedTwd + otherTwd,
         incomeMonthly: null,
-        loan: { annualRate: v.ratePct / 100, termMonths: v.termMonths, graceMonths: 0 },
+        loan: loanFor(v),
       },
     });
     if (!published || !published.ok || !published.plan || published.plan.ok === false) {
@@ -381,9 +390,33 @@
     return error + '<div class="g-nav">' + prev + next + "</div>";
   }
 
+  // 匯率快照（與 C 頁、D 頁共用同一份清單）：選了就把匯率換成快照值；自己改匯率就解除。
+  function fxSnapshotHtml(state) {
+    var current = state.profile.fxSnapshotId || "";
+    var options = ['<option value=""' + (current ? "" : " selected") + ">自己填（不鎖快照）</option>"].concat(
+      Object.keys(C.FX_SNAPSHOTS).map(function (id) {
+        var snap = C.fxSnapshot(id, "GBP");
+        var label = snap.live ? "今天・" + snap.asOf.slice(0, 10) + "・" + snap.rate + "（市場中間價）" : id + "・" + snap.asOf.slice(0, 10) + "・" + snap.rate;
+        return '<option value="' + esc(id) + '"' + (current === id ? " selected" : "") + ">" + esc(label) + "</option>";
+      })
+    ).join("");
+    var chosen = current ? C.fxSnapshot(current, "GBP") : null;
+    var note = chosen && chosen.live
+      ? "用的是今天的市場參考價（" + esc(chosen.provider || "公開匯率") + "，" + esc(chosen.asOf.slice(0, 16).replace("T", " ")) + " UTC）。這是市場中間價，不是銀行賣出價，實際換匯通常較貴。"
+      : "選了就鎖同一份匯率，C 頁、D 頁與報告都帶同一個快照編號。示意快照不是當天牌價。";
+    return '<div class="field"><label for="g-fxSnapshotId">匯率快照 <span class="tag assumption">參考價</span></label>' +
+      '<select id="g-fxSnapshotId" data-g-field="fxSnapshotId" data-g-rerender="1">' + options + "</select>" +
+      '<div class="src">' + note + "</div></div>";
+  }
+
   function fieldHtml(state, f) {
+    if (f.id === "fxRate") return fieldInputHtml(state, f) + fxSnapshotHtml(state);
+    return fieldInputHtml(state, f);
+  }
+
+  function fieldInputHtml(state, f) {
     var error = state.errors[f.id];
-    return '<div class="field"><label for="g-' + f.id + '">' + esc(f.label) + (f.tag ? ' <span class="tag assumption">' + esc(f.tag) + "</span>" : "") + "</label>" +
+    return '<div class="field"><label for="g-' + f.id + '">' + esc(f.label) + (f.tag ? ' <span class="tag ' + (f.tagClass || "assumption") + '">' + esc(f.tag) + "</span>" : "") + "</label>" +
       '<input id="g-' + f.id + '" type="number" inputmode="decimal" step="any" data-g-field="' + f.id + '" value="' + esc(state.profile[f.id]) + '"' +
       (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : "") + (error ? ' aria-invalid="true"' : "") + " />" +
       (error ? '<div class="g-error" role="alert">' + esc(error) + "</div>" : "") +
@@ -582,7 +615,12 @@
     if (s.complete) {
       loanNote = s.loan_amount_twd === 0
         ? '<p class="muted">可用資金已經蓋過總成本，這組假設下不需要貸款。</p>'
-        : '<p class="muted">缺口向上取整到萬元當建議貸款。年利率 ' + esc(model.values.ratePct) + "%、" + esc(model.values.termMonths) + " 期（假設）。你的月付上限是 " + money(model.monthlyCap) + "。</p>";
+        : '<p class="muted">以教育部留學貸款（碩士）試算：缺口向上取整到萬元，最多貸 ' + money(model.plan.loanCap) +
+          "。寬限期 " + esc(model.plan.graceMonths) + " 個月只繳息（每月約 " + money(model.plan.graceInterestMonthly) +
+          "），之後 " + esc(model.values.termMonths) + " 期每月攤還，年利率 " + esc(model.values.ratePct) + "%。你的月付上限是 " + money(model.monthlyCap) + "。</p>";
+      if (s.loan_shortfall_twd > 0) {
+        loanNote += '<div class="banner bad">缺口超過貸款額度上限，不足的 ' + money(s.loan_shortfall_twd) + " 需要另行籌措（提高自備款、家庭支援或改選學程）。</div>";
+      }
     } else {
       loanNote = '<p class="muted">目前只有已知小計（含預備金）' + money(s.known_subtotal_twd) + "，這不是總成本，待確認的費用還沒算進去。</p>";
     }
@@ -688,8 +726,7 @@
       var models = state.selected.map(function (key) { return evaluate(state, key); });
       body = state.step === 3 ? renderStep3(state, models) : renderStep4(state, models);
     }
-    return '<div class="kicker">引導流程 · 一步一步算完一份英國碩士財務方案</div>' +
-      stepper(state) + demoBanner(state) + '<div class="g-body">' + body + "</div>" + navButtons(state);
+    return stepper(state) + demoBanner(state) + '<div class="g-body">' + body + "</div>" + navButtons(state);
   }
 
   // ---------- 操作 ----------
@@ -757,6 +794,15 @@
       var field = attr(target, "data-g-field");
       if (field) {
         state.profile[field] = target.value;
+        if (field === "fxRate" || field === "fxSnapshotId") state.fxTouched = true;
+        if (field === "fxSnapshotId") {
+          var snap = C.fxSnapshot(target.value, "GBP");
+          if (snap) state.profile.fxRate = String(snap.rate);
+        }
+        if (field === "fxRate" && state.profile.fxSnapshotId) {
+          var locked = C.fxSnapshot(state.profile.fxSnapshotId, "GBP");
+          if (!locked || Number(target.value) !== locked.rate) state.profile.fxSnapshotId = "";
+        }
         return true;
       }
       var pendingField = attr(target, "data-g-pending-field");
@@ -811,19 +857,57 @@
       var btn = event.target && event.target.closest ? event.target.closest("[data-g-action]") : null;
       if (!btn) return;
       var action = btn.getAttribute("data-g-action");
-      if (action === "next") goTo(state, state.step + 1);
-      else if (action === "prev") goTo(state, state.step - 1);
-      else if (action === "goto") goTo(state, Number(btn.getAttribute("data-g-step")));
-      else if (action === "apply-pending") applyPending(state, btn.getAttribute("data-g-key"));
+      var reminder = "";
+      var moved;
+      if (action === "next") moved = goTo(state, state.step + 1);
+      else if (action === "prev") moved = goTo(state, state.step - 1);
+      else if (action === "goto") moved = goTo(state, Number(btn.getAttribute("data-g-step")));
+      else if (action === "apply-pending") {
+        reminder = applyPending(state, btn.getAttribute("data-g-key")).error || "";
+      }
       else if (action === "demo") replaceState(demoState());
-      else if (action === "reset") replaceState(createState());
+      else if (action === "reset") { replaceState(createState()); useLiveFx(); }
       else return;
+      if (moved === false) {
+        var errors = Object.values(state.errors);
+        reminder = state.stepError;
+        if (state.step === 1 && errors.length) {
+          reminder = errors[0];
+          if (errors.length > 1) reminder += "另有 " + (errors.length - 1) + " 個欄位請看表單上的紅字。";
+        } else if (state.step === 2) {
+          var pendingKey = state.selected.find(function (key) { return pendingEntry(state, key).error; });
+          if (pendingKey) reminder = pendingEntry(state, pendingKey).error;
+        }
+      }
       render();
       if (action !== "apply-pending" && typeof scrollTo === "function") scrollTo(0, 0);
+      if (document.defaultView) {
+        document.dispatchEvent(new document.defaultView.CustomEvent("buddy:validation", { detail: reminder }));
+      }
     });
 
+    // 即時匯率：網頁抓到今天的市場參考價後呼叫。使用者還沒自己改過匯率（也不是示範個案）才自動套用；
+    // 不管有沒有套用都重畫，讓快照選單出現「今天」。
+    var liveId = null;
+    function useLiveFx() {
+      var snap = liveId ? C.fxSnapshot(liveId, "GBP") : null;
+      if (!snap || state.fxTouched || state.demo) return false;
+      state.profile.fxSnapshotId = liveId;
+      state.profile.fxRate = String(snap.rate);
+      return true;
+    }
+    function applyLiveFx(id) {
+      liveId = id;
+      // 使用者正在引導流程裡打字：先不動，免得重畫搶走游標；下次重畫時選單就會有「今天」。
+      var active = document.activeElement;
+      if (active && rootEl.contains && rootEl.contains(active) && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName || "")) return false;
+      var applied = useLiveFx();
+      render();
+      return applied;
+    }
+
     render();
-    return { state: state, render: render };
+    return { state: state, render: render, applyLiveFx: applyLiveFx };
   }
 
   return {
@@ -834,6 +918,7 @@
     DEMO_SOURCE: DEMO_SOURCE,
     createState: createState,
     validateProfile: validateProfile,
+    loanFor: loanFor,
     applyPending: applyPending,
     insuranceFor: insuranceFor,
     evaluate: evaluate,

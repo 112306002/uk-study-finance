@@ -225,6 +225,20 @@ check("pending 不被當 0：校保待確認時金額是 null，總成本等一�
   assert.ok(has(result.reply, "格拉斯哥大學：退修。總成本、缺口、貸款額與月付" + NOT_FINAL));
 });
 
+check("學生自報的保險：E 通過但 A 不放行，C 的說明不出總額、缺口、貸款與月付，寫明原因", function () {
+  var state = G.demoState();
+  Object.assign(state.profile, { savings: "0", family: "300000", awardedTwd: "0" });
+  state.consent = Coordinator.demoCase().consent;
+  var cost = byModule(Coordinator.runSync(state), "C");
+  var entry = cost.data.plans.edinburgh;
+  assert.strictEqual(entry.released, false);
+  assert.ok(entry.plan.loanShortfall > 0, "這個個案缺口超過上限，但不放行時不寫出來");
+  assert.strictEqual(cost.summary_rejected, false);
+  assert.ok(has(cost.summary, "必要費用仍是學生自報，尚未核驗"), cost.summary);
+  assert.ok(!has(cost.summary, Base.twd(entry.plan.loanShortfall)), cost.summary);
+  assert.ok(!has(cost.summary, Base.twd(entry.plan.monthlyPayment)), cost.summary);
+});
+
 check("E 還沒審查時，C agent 自己也不放行確定值", function () {
   var state = Coordinator.demoCase();
   var a = Profile.prepare({ state: state });
@@ -409,7 +423,7 @@ check("網站：有「AI 助理（試作）」分頁，載入時就寫明「不�
   var html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   assert.ok(has(html, 'data-page="ai">AI 助理（試作）</button>'));
   assert.ok(has(html, 'id="page-ai"'));
-  assert.ok(has(html, "目前為規則模板，不是即時 AI；數字全部來自模組計算。"));
+  assert.ok(has(html, "這一頁不會呼叫任何外部服務"));
   ["base", "model", "profile-agent", "programme-agent", "cost-agent", "finance-agent", "compliance-agent", "coordinator", "ui"].forEach(function (name) {
     assert.ok(has(html, '<script src="agents/' + name + '.js"></script>'), "index.html 沒有載入 agents/" + name + ".js");
   });
@@ -417,15 +431,25 @@ check("網站：有「AI 助理（試作）」分頁，載入時就寫明「不�
   var app = loadApp();
   var page = app.html("ai-root");
   assert.ok(has(page, "目前為規則模板，不是即時 AI；數字全部來自模組計算。"));
-  assert.ok(has(page, 'data-ai-action="run-demo"'));
-  assert.ok(!has(page, "data-ai-agent="), "還沒按執行前不該有結果卡片");
-  // 切到這一頁不會出錯，網址也切到 #ai。
+  assert.ok(has(page, 'data-ai-source="demo"'));
+  assert.ok(has(page, 'data-ai-source="guided"'));
+  assert.ok(has(page, 'data-ai-source="c"'));
+  assert.ok(!has(page, "data-ai-agent="), "還沒打開這一頁前不該有結果卡片");
+});
+
+check("網站：打開 AI 助理分頁就自動跑五個 agent，不用按按鈕", function () {
+  var app = loadApp();
   app.dispatch("click", { "data-page": "ai" });
+  var page = app.html("ai-root");
+  assert.strictEqual((page.match(/data-ai-agent="/g) || []).length, 5);
+  assert.ok(has(page, "自動執行"));
+  // 沒選也沒改過資料：預設用示範個案（它有財務授權）。
+  assert.ok(has(page, 'data-ai-current="demo"'));
 });
 
 check("網站：按下執行後顯示協調者與五張 agent 卡片，數字和 Node 版相同", function () {
   var app = loadApp();
-  app.dispatch("click", { "data-ai-action": "run-demo" });
+  app.dispatch("click", { "data-ai-source": "demo" });
   var page = app.html("ai-root");
   ["profile", "programme", "cost", "finance", "compliance"].forEach(function (id) {
     assert.ok(has(page, 'data-ai-agent="' + id + '"'), "少了 " + id + " 的卡片");
@@ -438,14 +462,49 @@ check("網站：按下執行後顯示協調者與五張 agent 卡片，數字和
   var node = Coordinator.runSync(Coordinator.demoCase());
   assert.ok(has(page, Base.twd(byModule(node, "C").data.plans.glasgow.plan.finalTotal)));
   // 用引導流程目前的資料（還是空的）執行：只列出還缺什麼，不出現任何確定金額。
-  app.dispatch("click", { "data-ai-action": "run-guided" });
+  app.dispatch("click", { "data-ai-source": "guided" });
   var empty = app.html("ai-root");
   assert.ok(!has(empty, 'data-ai-agent="'), "未授權時不產出任何角色結果");
   assert.ok(has(empty, "授權尚未符合本次使用條件"));
   assert.ok(!has(empty, 'data-ai-agent="cost"'));
   assert.ok(!has(empty, "總成本 NT$"));
-  app.dispatch("click", { "data-ai-action": "clear" });
-  assert.ok(!has(app.html("ai-root"), "data-ai-agent="));
+});
+
+check("網站：AI 助理用 C 頁或引導流程的資料時，沒有財務授權就不試算，並提示改看示範個案", function () {
+  var app = loadApp();
+  app.set("ins-flag", "extra");
+  app.set("ins-amt", "500");
+  app.set("ins-src", "校方 2026-11-20 回信");
+  app.dispatch("click", { "data-page": "ai" });
+  var ctl = app.sandbox.AgentUI.controller;
+  assert.strictEqual(ctl.view.current, "c");
+  assert.strictEqual(ctl.view.result, null);
+  var page = app.html("ai-root");
+  assert.ok(has(page, "授權尚未符合本次使用條件"));
+  assert.ok(has(page, "可以先選「示範用虛構個案」"));
+  assert.ok(!has(page, 'data-ai-agent="cost"'));
+  // 舊版的「用引導流程執行」按鈕照樣能按，一樣不試算。
+  app.dispatch("click", { "data-ai-action": "run-guided" });
+  assert.strictEqual(ctl.view.current, "guided");
+  assert.ok(has(app.html("ai-root"), "授權尚未符合本次使用條件"));
+  app.dispatch("click", { "data-ai-source": "demo" });
+  assert.strictEqual((app.html("ai-root").match(/data-ai-agent="/g) || []).length, 5);
+});
+
+check("網站：AI 助理沒特別選來源時，用最近改過的那一份；自己選了就照選的", function () {
+  var app = loadApp();
+  var ctl = app.sandbox.AgentUI.controller;
+  app.dispatch("change", { "data-g-field": "savings" }, { value: "100" });
+  app.dispatch("click", { "data-page": "ai" });
+  assert.strictEqual(ctl.view.current, "guided");
+  app.set("savings", "600000");
+  app.dispatch("click", { "data-page": "ai" });
+  assert.strictEqual(ctl.view.current, "c");
+  app.dispatch("click", { "data-ai-source": "demo" });
+  assert.strictEqual(ctl.view.current, "demo");
+  app.set("savings", "700000");
+  app.dispatch("click", { "data-page": "ai" });
+  assert.strictEqual(ctl.view.current, "demo", "自己選的來源不會被覆蓋");
 });
 
 check("網站只用 rule provider，不呼叫任何外部 API", function () {
@@ -455,7 +514,7 @@ check("網站只用 rule provider，不呼叫任何外部 API", function () {
   assert.strictEqual(typeof box.fetch, "undefined");
   assert.strictEqual(typeof box.XMLHttpRequest, "undefined");
   // 沒有任何連線能力的沙盒裡，整頁照樣跑完。
-  app.dispatch("click", { "data-ai-action": "run-demo" });
+  app.dispatch("click", { "data-ai-source": "demo" });
   assert.strictEqual(box.AgentUI.controller.view.result.provider, "rule");
   assert.strictEqual(box.AgentUI.controller.view.result.ok, true);
   // 另外兩個 provider 在瀏覽器裡一律丟錯。

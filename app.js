@@ -4,6 +4,8 @@
   var A = window.AModule;
   var B = window.BModule;
   var C = window.CModule;
+  var CTools = window.CTools;
+  var CPipeline = window.CPipeline;
   var D = window.DModule;
   var P = window.DProducts;
   var E = window.EModule;
@@ -52,8 +54,24 @@
     return null;
   }
 
+  // C 頁主題分頁：只改 #page-c 的 data-c-tab，CSS 負責顯示哪些欄位與結果。
+  var C_TABS = ["overview", "cost", "loan", "scenario", "tech"];
+  var cTab = "overview";
+  function showCTab(name) {
+    if (C_TABS.indexOf(name) < 0) return;
+    cTab = name;
+    $("page-c").setAttribute("data-c-tab", name);
+    document.querySelectorAll(".c-tabs [data-c-tab]").forEach(function (btn) {
+      var on = btn.getAttribute("data-c-tab") === name;
+      btn.classList.toggle("current", on);
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+    });
+  }
+
+  var currentPage = null;
   function showPage(name) {
     if (pages.indexOf(name) < 0) name = "g";
+    currentPage = name;
     pages.forEach(function (page) {
       $("page-" + page).classList.toggle("hidden", page !== name);
     });
@@ -101,30 +119,51 @@
     return programme;
   }
 
+  // 校方保險：來源是學生自報（網址或回信說明），跟引導流程同一套規則。
+  function insuranceInput() {
+    var src = $("ins-src").value.trim();
+    var out = {
+      flag: $("ins-flag").value,
+      amount: numOrNull($("ins-amt").value),
+      zeroEvidence: $("ins-evidence").checked,
+    };
+    if (src) out.source = { label: src, url: /^https?:\/\/\S+$/i.test(src) ? src : "" };
+    return out;
+  }
+
+  function pageLoanInput() {
+    return C.moeLoanInput({
+      degree: "master",
+      familyIncomeTwd: numOrNull($("family-income").value),
+      siblingsAbroad: $("siblings").checked ? 2 : 0,
+      annualRate: numOrNull($("rate").value),
+      graceRate: numOrNull($("grace-rate").value),
+      termMonths: numOrNull($("term").value),
+      graceMonths: numOrNull($("grace").value),
+    });
+  }
+
   function currentCase() {
     var programme = readProgramme();
     if (programme._tuitionBlank || programme._depositBlank) {
-      return { ok: false, error: "學費或訂金留空時先不算，避免把空白當成 0，也不會默默改用公告價。要用公告價請重新選一次學程。", programme: programme };
+      return { ok: false, error: "學費或訂金未填，暫不試算；空白不以 0 計，亦不自動改用公告價。如需採用公告價，請重新選擇學程。", programme: programme };
     }
     var reserveInput = numOrNull($("reserve").value);
     if (reserveInput !== null && reserveInput < 0) {
-      return { ok: false, error: "預備金比例不能是負數。不留預備金請填 0。", programme: programme };
+      return { ok: false, error: "預備金比例不得為負數；如不提列預備金，請填 0。", programme: programme };
     }
     var termInput = numOrNull($("term").value);
     if (termInput !== null && termInput <= 0) {
-      return { ok: false, error: "攤還期數必須大於 0。0 期或負數算不出月付。", programme: programme };
+      return { ok: false, error: "攤還期數須大於 0；期數為 0 或負數時無法計算月付。", programme: programme };
     }
     var published = A.buildStudentPlan({
       programme: programme,
       depositPaid: paidValue(),
-      insurance: {
-        flag: $("ins-flag").value,
-        amount: numOrNull($("ins-amt").value),
-        zeroEvidence: $("ins-evidence").checked,
-      },
+      insurance: insuranceInput(),
       awardedWaiverGbp: $("awarded").checked && programme.scholarships && programme.scholarships.length ? programme.scholarships[0].amount_gbp : 0,
       assumptions: {
         fxRate: numOrNull($("fx").value),
+        fxSnapshot: C.fxSnapshot($("fx-snapshot").value, "GBP"),
         reserveRate: numOrNull($("reserve").value),
         livingMonthlyGbp: numOrNull($("living-m").value),
         livingMonths: numOrNull($("living-months").value),
@@ -134,23 +173,20 @@
         family: numOrNull($("family").value),
         manualScholarshipTwd: numOrNull($("scholarship").value),
         incomeMonthly: numOrNull($("income").value),
-        loan: {
-          annualRate: numOrNull($("rate").value),
-          termMonths: numOrNull($("term").value),
-          graceMonths: numOrNull($("grace").value),
-        },
+        // 教育部留學貸款（碩士）：額度上限、補貼照教育部；利率與期數用頁面上的值。
+        loan: pageLoanInput(),
       },
       tuitionAssumption: programme._tuitionEdited,
       depositAssumption: programme._depositEdited,
     });
     if (numOrNull($("fx").value) === null || numOrNull($("reserve").value) === null) {
-      return { ok: false, error: "匯率或預備金留空時先不算，避免把空白當成 0。", programme: programme };
+      return { ok: false, error: "匯率或預備金未填，暫不試算；空白不以 0 計。", programme: programme };
     }
     if (numOrNull($("savings").value) === null || numOrNull($("family").value) === null || numOrNull($("grace").value) === null) {
-      return { ok: false, error: "自備款、家庭支援或寬限期留空時先不算。若這次假設是 0，請填 0。", programme: programme };
+      return { ok: false, error: "自備款、家庭支援或寬限期未填，暫不試算；如假設為 0，請填 0。", programme: programme };
     }
     if (programme.tuition.amount == null || programme.deposit.amount == null) {
-      return { ok: false, error: "學費或訂金留空時先不算，避免把空白當成 0。", programme: programme };
+      return { ok: false, error: "學費或訂金未填，暫不試算；空白不以 0 計。", programme: programme };
     }
     if (!published || !published.ok || !published.plan || published.plan.ok === false) {
       return { ok: false, error: (published && published.plan && published.plan.error) || (published && published.error) || "這份方案還不能算。", programme: programme };
@@ -218,31 +254,42 @@
   function feeTable(plan) {
     var rows = plan.lines.map(function (line) {
       var view = E.presentLine(line);
-      var amount = view.blocked ? "不顯示" : (line.amount === null ? "null" : (line.currency === "GBP" ? money(line.amount, "GBP") : money(line.amount)));
+      var amount = view.blocked ? "不顯示" : (line.amount === null ? '<span class="unknown">待確認</span>' : (line.currency === "GBP" ? money(line.amount, "GBP") : money(line.amount)));
       var contribute = view.blocked || line.contributeTwd === null ? "不計入" : money(line.contributeTwd);
       if (!view.blocked && line.inclusion === "included") contribute = "已含，不另加";
-      var src = line.sourceUrl ? '<div class="src">' + link(line.sourceUrl, line.source || line.sourceUrl) + "</div>" : "";
-      var note = line.note ? '<div class="src">' + esc(line.note) + "</div>" : "";
+      // 來源與說明收進「說明」，表格平常只看名稱、狀態、金額；被擋下的原因一定直接顯示。
+      var src = line.sourceUrl ? "<div>" + link(line.sourceUrl, line.source || line.sourceUrl) + "</div>" : "";
+      var note = line.note ? "<div>" + esc(line.note) + "</div>" : "";
+      var more = src || note ? '<details class="row-more"><summary title="說明與來源" aria-label="說明與來源">i</summary><div class="src">' + src + note + "</div></details>" : "";
       var blocked = view.blocked ? '<div class="src">' + esc(view.reason) + "</div>" : "";
-      return "<tr><td>" + esc(line.name) + "<br>" + statusTag(line, view) + blocked + src + note + '</td><td class="num">' + amount + '</td><td class="num">' + contribute + "</td></tr>";
+      return '<tr><td><span class="line-name">' + esc(line.name) + "</span> " + statusTag(line, view) + blocked + more + '</td><td class="num">' + amount + '</td><td class="num">' + contribute + "</td></tr>";
     }).join("");
-    return '<table><thead><tr><th>項目</th><th class="num">金額</th><th class="num">計入成本（未含預備金）</th></tr></thead><tbody>' + rows + "</tbody></table>";
+    return '<div class="g-scroll"><table class="fee-table"><thead><tr><th>項目</th><th class="num">金額</th><th class="num">計入成本</th></tr></thead><tbody>' + rows + '</tbody></table></div><p class="fine">計入成本未含預備金。</p>';
+  }
+
+  // 未知一律寫「待確認」，不印程式用語 null，也不當成 0。
+  function feeValue(v) { return v === null || v === undefined ? "待確認" : String(v); }
+
+  // 長網址不整串印出來：連結文字只寫網站名稱。
+  function siteLabel(url) {
+    var m = /^https?:\/\/(?:www\.)?([^\/?#]+)/i.exec(String(url || ""));
+    return m ? "來源頁面（" + m[1] + "）" : String(url || "");
   }
 
   function channelCard(ch) {
-    var fees = "固定費 " + (ch.fixed_fee === null ? "null" : ch.fixed_fee) +
-      " · 比例 " + (ch.pct_fee === null ? "null" : ch.pct_fee) +
-      " · 最低 " + (ch.min_fee === null ? "null" : ch.min_fee) +
-      " · 最高 " + (ch.max_fee === null ? "null" : ch.max_fee) +
-      " · 匯差 " + (ch.fx_spread === null ? "null" : ch.fx_spread);
+    var keys = ["fixed_fee", "pct_fee", "min_fee", "max_fee", "fx_spread"];
+    var allUnknown = keys.every(function (k) { return ch[k] === null || ch[k] === undefined; }) && (ch.payer_total === null || ch.payer_total === undefined);
+    var fees = allUnknown
+      ? "手續費還沒有報價，實付金額待確認（" + ch.quote_status + "）。"
+      : "報價狀態：" + ch.quote_status + "。實付合計：" + feeValue(ch.payer_total) + "。固定費 " + feeValue(ch.fixed_fee) +
+        " · 比例 " + feeValue(ch.pct_fee) + " · 最低 " + feeValue(ch.min_fee) + " · 最高 " + feeValue(ch.max_fee) + " · 匯差 " + feeValue(ch.fx_spread);
     var pre = (ch.preconditions || []).map(esc).join("；");
     return '<article class="card channel"><h3>' + esc(ch.name) + "</h3><p>" +
       acceptanceTag(ch.school_acceptance) + "學校是否接受 · " + acceptanceTag(ch.payer_eligibility) + "台灣付款人是否已確認</p>" +
       (pre ? '<p class="fine">前提：' + pre + "</p>" : "") +
-      '<p class="fine">報價狀態：' + esc(ch.quote_status) + "。實付合計：" + (ch.payer_total === null ? "null" : esc(ch.payer_total)) + "</p>" +
       '<p class="fine">' + esc(fees) + "</p>" +
       '<p class="src">' + esc(ch.note) + "</p>" +
-      '<p class="src">來源：' + link(ch.source_url, ch.source_url) + (ch.record ? " · " + esc(ch.record) : "") + "</p></article>";
+      '<p class="src">' + link(ch.source_url, siteLabel(ch.source_url)) + (ch.record ? " · " + esc(ch.record) : "") + "</p></article>";
   }
 
   function findLine(plan, id) {
@@ -267,84 +314,11 @@
   }
 
   function catalogValue(entry) {
-    if (entry.amount === null || entry.amount === undefined) return "null";
+    if (entry.amount === null || entry.amount === undefined) return '<span class="unknown">待確認</span>';
     if (entry.unit === "比例") return percent(entry.amount);
     if (entry.currency === "GBP") return money(entry.amount, "GBP");
     if (entry.currency === "TWD") return money(entry.amount);
     return esc(entry.amount);
-  }
-
-  // C 頁給人看的情境 JSON。E 沒放行時，確定值一律遮成 null。
-  function scenarioForDisplay(scenario, summary, review) {
-    if (summary.complete || !scenario.complete) return scenario;
-    var copy = JSON.parse(JSON.stringify(scenario));
-    copy.complete = false;
-    ["final_total_twd", "confirmed_gap_twd", "loan_amount_twd", "monthly_payment_twd", "grace_interest_monthly_twd", "burden_percent"].forEach(function (key) {
-      copy[key] = null;
-    });
-    copy.review_verdict = review.verdict;
-    return copy;
-  }
-
-  function signed(n, formatter) {
-    if (n === null || n === undefined) return "";
-    if (n === 0) return "不變";
-    return (n > 0 ? "＋" : "−") + formatter(Math.abs(n));
-  }
-
-  // 情境模擬表。確定值只在 A.summarize（已套 E 審查）放行時才有；否則只列已知小計與可用資金的變化。
-  function scenarioSection(model) {
-    var shock = numOrNull($("fx-shock").value);
-    var head = '<article class="card" style="margin-top:12px"><h3>情境模擬</h3>' +
-      '<p class="fine">這是演練，不是預測：不猜匯率會怎麼走，也不猜獎學金會不會落空，只算「如果發生了，數字會變多少」，讓你先演練再決定。匯率、利率、期數都沿用左邊的假設，不保證核貸。</p>';
-    if (shock === null) {
-      return head + '<div class="banner bad">匯率變動幅度留空時先不模擬，不會默默當成 10%。</div></article>';
-    }
-    var programme = model.programme;
-    var funding = model.published.funding || {};
-    var awarded = [];
-    if ($("awarded").checked && programme.scholarships && programme.scholarships.length && funding.waiverTwd > 0) {
-      awarded.push({
-        id: programme.scholarships[0].id,
-        name: programme.scholarships[0].name,
-        amount: programme.scholarships[0].amount_gbp,
-        currency: "GBP",
-        countedTwd: funding.waiverTwd,
-      });
-    }
-    var sim = C.simulateScenarios(model.plan, {
-      fxShockPct: shock,
-      awardedScholarships: awarded,
-      reviewVerdict: model.summary.complete ? model.review.verdict : "未放行",
-    });
-    if (!sim.ok) return head + '<div class="banner bad">' + esc(sim.error) + "</div></article>";
-
-    function cell(value, delta, isBase) {
-      if (value === null) return '<td class="num">尚未確定</td>';
-      var change = isBase ? "" : '<div class="src">' + esc(signed(delta, money)) + "</div>";
-      return '<td class="num">' + money(value) + change + "</td>";
-    }
-    var rows = sim.scenarios.map(function (item) {
-      var isBase = item.id === "baseline";
-      var burden = item.burdenPercent === null ? "" : '<div class="src">負擔比 ' + esc(item.burdenPercent) + "%</div>";
-      var pay = item.monthlyPayment === null
-        ? '<td class="num">尚未確定</td>'
-        : '<td class="num">' + money(item.monthlyPayment) + (isBase ? "" : '<div class="src">' + esc(signed(item.delta.monthlyPayment, money)) + "</div>") + burden + "</td>";
-      return "<tr><td>" + esc(item.label) + '<div class="src">匯率 ' + esc(item.fxRate) + (item.scholarshipLost ? " · 獎學金不計入" : "") + "</div></td>" +
-        (sim.confirmed ? cell(item.finalTotal, item.delta.finalTotal, isBase) : cell(item.knownSubtotal, item.delta.knownSubtotal, isBase)) +
-        cell(item.available, item.delta.available, isBase) +
-        cell(item.confirmedGap, item.delta.confirmedGap, isBase) +
-        cell(item.loanAmount, item.delta.loanAmount, isBase) +
-        pay + "</tr>";
-    }).join("");
-    var status = sim.confirmed
-      ? '<div class="banner ok">必要費用都有金額、E 審查 PASS。下表是這組假設下的試算，每格第二行是與基準的差額。</div>'
-      : '<div class="banner"><span class="tag pending">尚未確定</span> ' + esc(sim.unconfirmedReason) + "下表的已知小計不是總成本，缺口、貸款、月付維持空白。</div>";
-    return head + status +
-      '<div style="overflow-x:auto"><table><thead><tr><th>情境</th><th class="num">' + (sim.confirmed ? "總成本（台幣）" : "已知小計（不是總成本）") +
-      '</th><th class="num">可用資金</th><th class="num">資金缺口</th><th class="num">建議貸款</th><th class="num">每月還款</th></tr></thead><tbody>' + rows + "</tbody></table></div>" +
-      '<p class="fine">' + esc(sim.scholarshipNote) + (sim.hasAwardedScholarship ? "「落空」只針對已勾選核定的減免；其他已入帳的獎學金不動。" : "") +
-      " 匯率變動幅度 " + esc(sim.fxShockPct) + "% 可在左邊調整。</p></article>";
   }
 
   function renderA(model) {
@@ -368,7 +342,6 @@
         " " + money(award.amount_gbp, "GBP") + " " + esc(award.type) + '<div class="src">' + link(award.source.url, "來源") + " · " + esc(award.stack_note) + "</div></li>";
     }).join("") : "<li>這個示例還沒有已核對的獎學金，所以不顯示 0 元。</li>";
     $("page-a").innerHTML =
-      '<div class="kicker">模組 A · 陳致安 · 彙整，不代替審查放行</div>' +
       "<h2>" + esc(programme.school_name_zh) + " · " + esc(programme.program_name_zh) + "</h2>" +
       '<p class="lede">下面這頁把學程、費用、試算、付不付得了、以及審查狀態放在一起。確定總額只有在必要項目都有金額、而且 E 沒有退修時才會出現。</p>' +
       '<div class="' + verdictClass(review.verdict) + '">審查：' + esc(review.verdict) + "。正式 Demo：" + esc(review.formal_demo) + "。" + esc(review.note) + "</div>" +
@@ -419,7 +392,6 @@
     }
     var lengthTag = programme.course_length_mapping === "假設" ? '<span class="tag assumption">假設</span>' : '<span class="tag sourced">學程頁</span>';
     $("page-b").innerHTML =
-      '<div class="kicker">模組 B · 曾尉庭 · 學程、學費、訂金、獎學金</div>' +
       "<h2>先選一個英國示例</h2>" +
       '<p class="lede">這兩個學程的學費和訂金來自校方頁面。訂金會抵學費，不是第三筆成本。獎學金在你確認獲獎之前，不會拿去填缺口。</p>' +
       '<div class="grid-2" style="margin:16px 0">' + cards + "</div>" +
@@ -435,70 +407,13 @@
       "</article></div>";
   }
 
-  function renderC(model) {
-    var programme = model.programme || B.buildOutput($("preset").value);
-    var ihs = C.ihsAmountGbp($("course-months").value);
-    $("ihs").value = ihs.amount === null ? "待確認" : String(ihs.amount);
-    $("visa-fee").value = String(C.VISA_FEE_OUTSIDE_GBP);
-    if (!model.ok) {
-      $("c-results").innerHTML = '<div class="banner bad">' + esc(model.error) + "</div>";
-      return;
-    }
-    var plan = model.plan;
-    var scenario = model.scenario;
-    var review = model.review;
-    // 跟 A 頁一樣：確定值只從 A.summarize（已套 E 審查）拿，不直接讀 scenario。
-    var summary = model.summary;
-    var banner;
-    if (summary.complete) {
-      banner = '<div class="banner ok">必要費用都有金額。下面的確定總額仍是這組假設下的試算，不是學校或銀行報價。正式 Demo 尚未放行。</div>';
-    } else if (scenario.complete) {
-      var why = review.blockers.map(function (item) {
-        return esc(item.name) + "：" + esc(E.presentLine(findLine(plan, item.id) || {}).reason || item.code);
-      }).join("；");
-      banner = '<div class="' + verdictClass(review.verdict) + '">金額都填了，但 E 審查是「' + esc(review.verdict) + "」，所以確定總額、確定缺口、建議貸款都空著。" +
-        esc(review.note) + (why ? "原因：" + why : "") + "</div>";
-    } else {
-      banner = '<div class="banner">還有待確認項目（目前通常是校方保險），所以確定總額、確定缺口、建議貸款都空著。已知小計只供對照。</div>';
-    }
-    var rejectedNote = (model.published.rejected || []).map(function (item) {
-      return '<div class="banner bad">「' + esc(item.name) + "」被契約檢查拒收：" + esc(item.reason) + "。這一筆先當待確認，不計入總額；改好欄位就會重算。</div>";
-    }).join("");
-    var depositLine = "待付學費餘額：";
-    if (!plan.deposit || plan.deposit.balanceDue === null) depositLine += "尚未確認";
-    else depositLine += money(plan.deposit.balanceDue, "GBP") + "（訂金" + (plan.deposit.paid ? "已付" : "未付") + "）。總學費不因訂金改變。";
-    var loanLine = "";
-    if (summary.complete && summary.monthly_payment_twd !== null) {
-      loanLine = '<p class="muted">假設年利率 ' + (plan.annualRate === null ? "—" : (plan.annualRate * 100).toFixed(2)) +
-        "%、" + esc(plan.termMonths) + " 期，估月付 " + money(summary.monthly_payment_twd) +
-        (plan.burdenPercent === null ? "" : "，負擔比 " + plan.burdenPercent + "%") + "。不保證核貸。</p>";
-    } else if (summary.reference_only) {
-      loanLine = '<p class="muted">若只看已知名目，暫估缺口 ' + money(summary.reference_only.gap) + "，暫估貸款 " + money(summary.reference_only.loan) + "。這不是確定值。</p>";
-    }
-    var lastLabel = "建議貸款（假設）";
-    var lastValue = summary.loan_amount_twd === null ? "尚未確定" : money(summary.loan_amount_twd);
-    if (!summary.complete && summary.reference_only) {
-      lastLabel = "暫估總額";
-      lastValue = money(summary.reference_only.total);
-    }
-    var shown = scenarioForDisplay(scenario, summary, review);
-    var jsonTitle = shown === scenario ? "交給 A 的情境 JSON" : "情境 JSON（E 還沒放行，確定值先遮成 null）";
-    $("c-results").innerHTML = banner + rejectedNote +
-      '<div class="kpis"><div class="kpi"><span>已知小計</span><strong>' + money(summary.known_subtotal_twd) + "</strong></div>" +
-      '<div class="kpi alt"><span>確定總額</span><strong>' + (summary.final_total_twd === null ? "尚未確定" : money(summary.final_total_twd)) + "</strong></div>" +
-      '<div class="kpi alt"><span>確定缺口</span><strong>' + (summary.confirmed_gap_twd === null ? "尚未確定" : money(summary.confirmed_gap_twd)) + "</strong></div>" +
-      '<div class="kpi warn"><span>' + lastLabel + "</span><strong>" + lastValue + "</strong></div></div>" +
-      '<article class="card"><h3>費用明細</h3><p class="fine">' + esc(depositLine) + "</p>" + loanLine + feeTable(plan) + "</article>" +
-      scenarioSection(model) +
-      '<details class="card" style="margin-top:12px"><summary>' + jsonTitle + '</summary><pre class="json">' + esc(JSON.stringify(shown, null, 2)) + "</pre></details>" +
-      '<p class="fine">IHS 說明：' + esc(ihs.reason || "") + "</p>";
-    $("tuition-src").innerHTML = programme && programme._tuitionEdited
-      ? "你改過學費，這格改標假設，不再掛校方公布價。"
-      : "來源：" + link(programme.tuition.source.url, programme.tuition.source.label) + "。";
-    $("deposit-src").innerHTML = programme && programme._depositEdited
-      ? "你改過訂金，這格改標假設。訂金仍不另加總成本。"
-      : "來源：" + link(programme.deposit.source.url, programme.deposit.source.label) + "。已含在學費裡。";
-  }
+  // C 頁的畫面在 modules/c/view.js（CView），這裡只把共用小工具交給它。
+  var cView = window.CView.create({
+    $: $, esc: esc, link: link, money: money, numOrNull: numOrNull,
+    verdictClass: verdictClass, findLine: findLine, feeTable: feeTable,
+    C: C, E: E, CTools: CTools, CPipeline: CPipeline, B: B,
+  });
+  var renderC = cView.renderC;
 
   // ---- D 頁子分頁：匯款／支付、信用卡、外幣帳戶、保險類型 ----
   var D_TABS = [
@@ -509,7 +424,20 @@
   ];
   var fxAssumption = Constants.byId("fx-gbp-twd");
   // 試算輸入留字串，跟 input.value 一樣；空白不會被偷偷補成預設值。
-  var dState = { tab: "pay", amountGbp: "30000", count: "1", fxRate: String(fxAssumption.amount) };
+  // fxRate 為 null 時沿用 C 頁的匯率（含快照），同一次規劃 C、D 用同一份；使用者在 D 頁改了才另算。
+  var dState = { tab: "pay", amountGbp: "30000", count: "1", fxRate: null };
+  function dFxValue() {
+    if (dState.fxRate !== null) return dState.fxRate;
+    var c = $("fx").value;
+    return c === "" ? String(fxAssumption.amount) : c;
+  }
+  function dFxHint() {
+    if (dState.fxRate !== null) return "你在這裡改過，不再跟 C 頁同步。不是即時牌價。";
+    var snap = C.fxSnapshot($("fx-snapshot").value, "GBP");
+    return snap && String(snap.rate) === $("fx").value
+      ? "沿用 C 頁的匯率快照 " + esc(snap.id) + "（示意，不是當天牌價）。"
+      : "沿用 C 頁的匯率假設，不是即時牌價，可以改。";
+  }
 
   function dTabs() {
     return '<div class="subtabs" role="tablist" aria-label="金融工具類別">' + D_TABS.map(function (tab) {
@@ -520,18 +448,18 @@
   }
 
   function dInput() {
-    return { amountGbp: numOrNull(dState.amountGbp), count: numOrNull(dState.count), fxRate: numOrNull(dState.fxRate) };
+    return { amountGbp: numOrNull(dState.amountGbp), count: numOrNull(dState.count), fxRate: numOrNull(dFxValue()) };
   }
 
   function dCalcForm() {
     function field(id, label, hint) {
       return '<div class="field"><label for="d-' + id + '">' + label + '</label><input id="d-' + id + '" type="number" inputmode="decimal" min="0" step="any" data-d-field="' + id +
-        '" value="' + esc(dState[id]) + '" />' + (hint ? '<div class="src">' + hint + "</div>" : "") + "</div>";
+        '" value="' + esc(id === "fxRate" ? dFxValue() : dState[id]) + '" />' + (hint ? '<div class="src">' + hint + "</div>" : "") + "</div>";
     }
     return '<article class="card d-calc"><h3>同條件試算</h3><div class="d-fields">' +
       field("amountGbp", "每筆金額（GBP）", "例如學費 £30,000，或每月生活費。") +
       field("count", "筆數", "學費一次付填 1；每月匯生活費填月數。") +
-      field("fxRate", '匯率 GBP→TWD <span class="tag assumption">假設</span>', "不是即時牌價，可以改。") +
+      field("fxRate", '匯率 GBP→TWD <span class="tag assumption">假設</span>', dFxHint()) +
       '</div><p class="fine">改完按 Tab 或點別處就會重算。每個工具套同一組輸入，照資料順序列出，不排名、不選最划算。</p></article>';
   }
 
@@ -588,7 +516,7 @@
     }).join("");
     return dCalcForm() + (base.ok ? "" : '<div class="banner bad">' + esc(base.error) + "</div>") +
       '<article class="card"><h3>海外刷卡手續費試算</h3><p class="fine">刷卡金額換算 ' + (base.ok ? money(base.totalTwd) : "—") +
-      "（" + esc(dState.amountGbp) + " GBP × " + esc(dState.count) + " 筆 × 匯率 " + esc(dState.fxRate) + "）。手續費＝發卡組織費＋銀行費。回饋另列，不拿來抵手續費。</p>" +
+      "（" + esc(dState.amountGbp) + " GBP × " + esc(dState.count) + " 筆 × 匯率 " + esc(dFxValue()) + "）。手續費＝發卡組織費＋銀行費。回饋另列，不拿來抵手續費。</p>" +
       '<div class="g-scroll"><table><thead><tr><th>卡片</th><th class="num">發卡組織費</th><th class="num">銀行費</th><th class="num">試算費率</th><th class="num">估計手續費</th></tr></thead><tbody>' +
       rows + '</tbody></table></div><p class="fine">發卡組織的結匯匯率不是即時牌價，匯差不在表內。學校收不收信用卡、單筆上限多少，請看「匯款／支付」分頁，並先向發卡行確認額度。</p></article>' +
       '<h3 class="d-sub">各卡費率、回饋與來源</h3><div class="grid-2">' + details + "</div>";
@@ -665,7 +593,6 @@
     var body = dState.tab === "cards" ? renderDCards() : dState.tab === "fx" ? renderDFx() : renderDInsurance();
     var titles = { cards: "信用卡海外刷卡", fx: "外幣帳戶與多幣別帳戶", insurance: "保險類型對照" };
     $("page-d").innerHTML =
-      '<div class="kicker">模組 D · 方澤享 · 金融工具比較</div>' +
       "<h2>" + titles[dState.tab] + "</h2>" + dTabs() + (dState.tab === "insurance" ? "" : dDisclaimer()) + body;
   }
 
@@ -680,7 +607,7 @@
     }
     var ref = model.tuitionPay.reference_only[0];
     $("page-d").innerHTML =
-      '<div class="kicker">模組 D · 方澤享 · 先看收不收，再看有沒有報價</div>' + dTabs() +
+      dTabs() +
       "<h2>訂金和學費分開付</h2>" +
       '<p class="lede">比較用的是 C 算出的待付金額，不是把訂金再加進學費。沒有來源的手續費維持 null，這頁不選出最便宜的管道。</p>' +
       '<div class="banner">' + esc(model.tuitionPay.message) + "。最低成本：沒有。</div>" +
@@ -707,7 +634,6 @@
     var verdict = model.ok ? model.review : { verdict: "退修", formal_demo: "尚未放行", note: model.error, pending: [], blockers: [] };
     var pending = model.ok ? model.review.pending.map(esc).join("、") : "";
     $("page-e").innerHTML =
-      '<div class="kicker">模組 E · 何則文 · 來源、待確認、放行檢查</div>' +
       "<h2>學生畫面只留下查得到的數字</h2>" +
       '<div class="' + verdictClass(verdict.verdict) + '">這份試算：' + esc(verdict.verdict) + "。正式 Demo：" + esc(verdict.formal_demo) + "。" + esc(verdict.note || "") + "</div>" +
       (pending ? '<p class="muted">待確認的費用代號：' + pending + "。這些存在時，不能把已知小計說成完整總額。</p>" : "") +
@@ -723,7 +649,79 @@
     renderC(model);
     renderD(model);
     renderE(model);
+    // AI 助理分頁：打開時（或開著時資料變了）自動用最新資料重跑五個 agent。
+    if (currentPage === "ai" && window.AgentUI && window.AgentUI.controller) window.AgentUI.controller.show();
   }
+
+  function round6(n) { return n === null ? "" : String(Math.round(n * 1e6) / 1e6); }
+  function fieldText(id) { return String($(id).value == null ? "" : $(id).value).trim(); }
+
+  // C 頁表單 → 協調者的輸入。快照直接用 C 頁算好的那一份，數字才會跟 C 頁一致；
+  // 個人資料欄位照 C 頁的值填，C 頁沒有的欄位寫進 notes，不默默補 0。
+  function cPageAgentState() {
+    var G = window.GuidedFlow;
+    var model = currentCase();
+    var key = $("preset").value;
+    var programme = model.programme || B.buildOutput(key) || {};
+    var state = G.createState();
+    var reserve = numOrNull($("reserve").value);
+    var rate = numOrNull($("rate").value);
+    var awarded = $("awarded").checked && programme.scholarships && programme.scholarships.length ? programme.scholarships[0] : null;
+    state.selected = [key];
+    state.optionalFields = ["monthlyCap"];
+    Object.assign(state.profile, {
+      intakeYear: String(parseInt(String(programme.intake || ""), 10) || ""),
+      courseMonths: fieldText("course-months"),
+      savings: fieldText("savings"),
+      family: fieldText("family"),
+      awardedTwd: "",
+      otherScholarshipTwd: fieldText("scholarship"),
+      fxRate: fieldText("fx"),
+      fxSnapshotId: $("fx-snapshot").value,
+      fxShockPct: fieldText("fx-shock"),
+      monthlyCap: "",
+      livingMonthly: fieldText("living-m"),
+      livingMonths: fieldText("living-months"),
+      otherGbp: fieldText("other-gbp"),
+      twdExpenses: fieldText("twd"),
+      reservePct: reserve === null ? "" : round6(reserve * 100),
+      ratePct: rate === null ? "" : round6(rate * 100),
+      termMonths: fieldText("term"),
+    });
+    if (awarded) { state.awards[key] = {}; state.awards[key][awarded.id] = true; }
+    var pre;
+    if (model.ok) {
+      pre = model.published;
+      pre.awarded_school_scholarships = awarded ? [{ id: awarded.id, name: awarded.name, amount_gbp: awarded.amount_gbp }] : [];
+    } else {
+      pre = { ok: false, error: model.error, programme: { school_name_zh: programme.school_name_zh } };
+    }
+    state.prebuilt = {};
+    state.prebuilt[key] = pre;
+    return {
+      state: state,
+      notes: [
+        "用 C 頁目前的學程與欄位；費用、資金、貸款條件、月收入都跟 C 頁一樣。",
+        "C 頁沒有「可接受的每月還款上限」，這次不比月付上限；還款負擔看 C 頁的月收入與負擔比燈號。",
+      ],
+    };
+  }
+  if (window.AgentUI && window.AgentUI.controller) window.AgentUI.controller.useCPage(cPageAgentState);
+
+  // 記下最近改的是哪一份資料，AI 助理沒有特別選來源時就用那一份。
+  function markEdited(source) {
+    if (window.AgentUI && window.AgentUI.controller) window.AgentUI.controller.markEdited(source);
+  }
+  ["input", "change", "click"].forEach(function (type) {
+    document.addEventListener(type, function (event) {
+      var t = event.target;
+      if (!t || !t.getAttribute) return;
+      var hit = ["data-g-field", "data-g-action", "data-g-programme", "data-g-award", "data-g-choice", "data-g-pending-field"].some(function (a) {
+        return t.getAttribute(a) !== null || (t.closest && t.closest("[" + a + "]"));
+      });
+      if (hit) markEdited("guided");
+    });
+  });
 
   $("calc-form").addEventListener("submit", function (event) { event.preventDefault(); });
 
@@ -752,6 +750,25 @@
         return;
       }
     }
+    var focusBtn = event.target.closest("[data-focus]");
+    if (focusBtn) {
+      var target = $(focusBtn.getAttribute("data-focus"));
+      if (target) {
+        // 欄位在別的主題分頁時，先切到那一頁。
+        var group = target.closest && target.closest("fieldset[data-c-group]");
+        if (group) showCTab(group.getAttribute("data-c-group").split(" ")[0]);
+        var box = target.closest("details");
+        if (box) box.open = true;
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        target.focus({ preventScroll: true });
+      }
+      return;
+    }
+    var cTabBtn = event.target.closest("[data-c-tab]");
+    if (cTabBtn && cTabBtn.getAttribute("data-c-tab")) {
+      showCTab(cTabBtn.getAttribute("data-c-tab"));
+      return;
+    }
     var pageBtn = event.target.closest("[data-page]");
     if (pageBtn && pageBtn.getAttribute("data-page")) {
       showPage(pageBtn.getAttribute("data-page"));
@@ -770,14 +787,70 @@
     if (action === "use-55k" || action === "use-60k") render();
   });
 
-  ["preset", "tuition", "deposit", "course-months", "deposit-paid", "living-m", "living-months", "other-gbp", "twd", "ins-flag", "ins-amt", "ins-evidence", "fx", "reserve", "fx-shock", "awarded", "savings", "family", "scholarship", "income", "rate", "term", "grace"].forEach(function (id) {
+  ["preset", "tuition", "deposit", "course-months", "deposit-paid", "living-m", "living-months", "other-gbp", "twd", "ins-flag", "ins-amt", "ins-src", "ins-evidence", "fx", "reserve", "fx-shock", "awarded", "savings", "family", "scholarship", "income", "rate", "grace-rate", "term", "grace", "family-income", "siblings", "fx-snapshot"].forEach(function (id) {
     var el = $(id);
-    el.addEventListener("input", render);
+    el.addEventListener("input", function () {
+      markEdited("c");
+      if (id === "fx" || id === "fx-snapshot") fxTouched = true;
+      if (id === "fx") syncFxSnapshot();
+      if (id === "fx-snapshot") applyFxSnapshot();
+      render();
+    });
     el.addEventListener("change", function () {
+      markEdited("c");
       if (id === "preset") applyOfficialNumbers();
+      if (id === "fx" || id === "fx-snapshot") fxTouched = true;
+      if (id === "fx") syncFxSnapshot();
+      if (id === "fx-snapshot") applyFxSnapshot();
       render();
     });
   });
+
+  // 選快照就把匯率換成快照值；自己改匯率、跟快照對不上時解除快照。
+  function applyFxSnapshot() {
+    var snap = C.fxSnapshot($("fx-snapshot").value, "GBP");
+    if (snap) $("fx").value = String(snap.rate);
+  }
+  function syncFxSnapshot() {
+    var snap = C.fxSnapshot($("fx-snapshot").value, "GBP");
+    if (snap && numOrNull($("fx").value) !== snap.rate) $("fx-snapshot").value = "";
+  }
+
+  // 即時匯率：打開頁面抓一次今天的市場參考價（不帶任何使用者資料）。
+  // 使用者還沒自己改過匯率才自動套用；抓不到就維持原本的試算假設並說明原因。
+  var fxTouched = false;
+  function loadLiveFx() {
+    var status = $("fx-live-status");
+    if (!status || !window.CFxLive || typeof window.fetch !== "function") return;
+    status.textContent = "正在取得當日市場參考匯率…";
+    window.CFxLive.fetchLatest(window.fetch.bind(window)).then(function (r) {
+      if (!r.ok) {
+        status.textContent = r.error + "（目前匯率 " + $("fx").value + "）";
+        return;
+      }
+      var snap = r.snapshot;
+      var sel = $("fx-snapshot");
+      if (!sel.querySelector('option[value="' + r.id + '"]')) {
+        var opt = document.createElement("option");
+        opt.value = r.id;
+        opt.textContent = "今天・" + snap.asOf.slice(0, 10) + "・" + snap.rate + "（市場中間價）";
+        sel.insertBefore(opt, sel.options[1] || null);
+      }
+      // 引導流程也用同一份今天的快照（使用者沒自己改過匯率才套用）。
+      if (window.GuidedFlow && window.GuidedFlow.controller && window.GuidedFlow.controller.applyLiveFx) {
+        window.GuidedFlow.controller.applyLiveFx(r.id);
+      }
+      var applied = !fxTouched;
+      if (applied) {
+        sel.value = r.id;
+        applyFxSnapshot();
+        render();
+      }
+      status.innerHTML = "當日市場參考匯率：1 英鎊 ≈ " + esc(snap.rate) + " 新臺幣（" + link(snap.sourceUrl, snap.provider) + "，" +
+        esc(snap.asOf.slice(0, 16).replace("T", " ")) + " UTC）。此為市場中間價，非銀行賣出匯率；實際結匯成本通常較高。" +
+        (applied ? "已自動套用。" : "已保留手動輸入的匯率；如需採用，請於上方選擇「今天」。");
+    });
+  }
 
   window.addEventListener("hashchange", function () {
     showPage((location.hash || "#g").slice(1));
@@ -785,4 +858,5 @@
 
   applyOfficialNumbers();
   showPage((location.hash || "#g").replace("#", "") || "g");
+  loadLiveFx();
 })();

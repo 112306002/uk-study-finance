@@ -18,6 +18,12 @@ python3 -m http.server 8080
 
 然後打開 `http://localhost:8080/`。預設開在「引導流程」`#g`，原本五個模組分頁是 `#a`、`#b`、`#c`、`#d`、`#e`，「AI 助理（試作）」是 `#ai`。
 
+## 外觀與吉祥物「小財」
+
+- 樣式全部在 `styles.css`：Neubrutalism。奶油色底、粗黑框、實心錯位陰影、平塗的飽和色，不用漸層與模糊。目前選中的分頁、重要數字用黃色；狀態色固定：綠＝有來源／通過、橘＝假設／待確認、粉紅＝擋下、紫＝學生自報。表格只用細線，粗框只給外層卡片。類別名稱沿用原本的，分頁也照原本規劃。
+- 右下角的「小財」在 `assets/`：`buddy-3d.js` 即時渲染柴犬的轉頭、眨眼、嘴型和搖尾巴，`buddy.js` 管提示與互動。無法使用 WebGL 時，會顯示 `xiaocai.webp`。直接打開 `index.html` 也能跑。
+- 小財只說固定的使用提示，會依目前分頁換內容，不顯示任何試算數字。可以縮小或隱藏，設定記在瀏覽器的 localStorage。
+
 ## 引導流程（預設頁）
 
 給學生一步一步走完：個人資料 → 選校與待確認項目 → 成本計算 → 合規檢查。程式在 `modules/guided/flow.js`，只管步驟、欄位驗證和畫面；數字全部來自既有的 `A.buildStudentPlan`（內含 `C.calculatePlan`）、`C.simulateScenarios`、`E.review`、`A.summarize`。
@@ -51,9 +57,37 @@ npm test
 C 頁右邊的「情境模擬」表回答一個問題：英鎊兌台幣變動 10%，或已核定的獎學金落空時，還款壓力怎麼變。這是演練，不是預測。
 
 - 入口是 `CModule.simulateScenarios(plan, { fxShockPct, awardedScholarships, reviewVerdict })`，吃 `calculatePlan` 的輸出，不改原方案。
-- 情境：基準、英鎊 +N%、英鎊 −N%、已核定獎學金落空、最壞情況（英鎊 +N% 且落空）。N 預設 10，可在 C 頁調整；留空或 0 不會被當成 10。
+- 情境：基準、英鎊 +N%、英鎊 −N%、貸款利率 +1 個百分點、已核定獎學金落空、最壞情況（英鎊 +N% 且落空）。N 預設 10，可在 C 頁調整；留空或 0 不會被當成 10。
 - 只有已核定的獎學金才有落空與最壞情況。未核定的本來就不計入資金。英鎊計價的減免，台幣價值跟著情境匯率重算。
 - 必要費用還有待確認，或 E 審查不是 PASS 時，每個情境的總成本、缺口、貸款、月付都是 null，畫面只列已知小計與可用資金的變化，並標「尚未確定」。
+
+## C 的計算工具層與固定流程（照 agent_c 的 MCP 框架）
+
+C 的架構跟 `AgenticAI/agent_c`（Python 版 C，A2A＋MCP）相同，分三層，網站在瀏覽器裡跑同樣的介面：
+
+| 層 | 檔案 | 對應 agent_c | 做什麼 |
+|---|---|---|---|
+| 工具 | `modules/c/tools.js`（`CTools`） | `fin_calc_mcp.py` | 8 個唯讀工具：`fx_rate`、`cost_calc`、`gap_calc`、`loan_match`、`amortize`、`dsr`、`scenario_sim`、`fx_settlement`；資源 `fin://moe-loan-terms`。每個回傳都附 `formula`、`source_url`、`updated_at`，金額四捨五入到元 |
+| 流程 | `modules/c/pipeline.js`（`CPipeline`） | `agent_c.py` | 固定 7 步：驗證輸入 → 匯率 → 總成本 → 缺口 → 貸款配對 → 情境與結匯 → 說明。回 `auth-required`／`input-required`（附 `missing_fields`）／`completed`，輸出 9 欄位共用信封 `c_result`，每校附 `for_D` |
+| 畫面 | `modules/c/view.js`（`CView`） | 舊 UI（`frontend/static/app.js`，已移除）的 C 區塊 | C 頁的下一步、費用明細、貸款比較、情境表、計算出處與信封；`app.js` 只把共用小工具傳進來 |
+| 說明 | `agents/cost-agent.js`＋`agents/base.js` | `explain.py` | 數字檢查、禁用字（一定、保證、絕對…）、不通過就帶著問題重寫，最多 2 次，仍不過用規則模板；作者寫進 `payload.explanation_by` |
+
+- 權限照 HW3 圖 7：`CTools.callTool("B", "fx_rate", …)` 可以，B 呼叫其他工具、D 呼叫任何工具都會被拒（`forbidden`）。靜態網站沒有 OAuth，只能用程式約定。
+- 貸款比較是同額比較：每個方案都借「缺口與各方案上限的最小值」，最多可借與不足額另列。排序先看月付負擔（有月收入看負擔比燈號 綠→黃→紅，沒有就看月付），再比學生總利息；利率只有下限的信貸一律用下限 +3 個百分點的保守值。這和 agent_c 只看總利息的排序不同。
+- 情境只有一套算法：工具層 `scenario_sim` 照 agent_c 的介面，但計算交給 C 頁情境表用的 `simulateScenarios`，兩邊數字一致（另可要 `fx_down_10`）。
+- C 頁的校方保險有「來源」欄（學生自報：校方網址或回信日期）。選「另計」或「無此費用」都要填，沒填就維持待確認。填了之後 E 可以通過，但必要費用仍是學生自報，照 A 的規則（`A.summarize` 的 `blocked_by_self_report`）不放行確定值：C 頁改顯示「依學生自報的條件試算」（總額、缺口、建議貸款與月付都標條件試算，不寫確定），共用信封是 `insufficient` 並寫明原因。取得校方確認後才會出確定值。
+- 手機上貸款比較表改成每個方案一張卡片；寬限期每月利息另列佔月收入的比例（燈號仍用攤還月付判斷）。
+- 頁面只做碩士（B 收錄的都是碩士學程）；工具層與流程接受 `degree: "phd"`，照教育部博士條件計算。
+- C 頁的貸款比較、結匯提醒都透過工具呼叫；「計算出處」卡列出這次用了哪些工具、公式與來源，並核對工具層與頁面計算器的總成本（差 1 元以內是捨入）。
+- 同一次規劃共用一個匯率快照：C 頁或引導流程選了快照，A 發布、C 信封、D 頁試算都帶同一個 `fx_snapshot_id`。快照數值是示意，不是當天牌價。
+- 即時匯率（`modules/c/fx-live.js`）：打開網頁時抓一次英鎊兌台幣，存成 `live_YYYYMMDD` 快照，加進 C 頁與引導流程的快照選單。使用者還沒自己改過匯率才自動套用；自己填過就不覆蓋，只在選單多一個「今天」。
+  - 來源依序是 [ExchangeRate-API](https://www.exchangerate-api.com)（open access，需標示來源，每天更新）和 jsDelivr 上的 fawazahmed0 currency-api；第一個失敗或 8 秒沒回就換下一個，兩個都失敗就維持原本的試算假設，並寫出原因。
+  - 這是**市場中間價，不是銀行賣出價**，畫面一律這樣標，實際換匯通常較貴。臺灣銀行牌告網頁擋程式讀取，所以沒有用。
+  - 請求只讀公開匯率，不帶任何使用者填的資料。測試用假的 fetch（`tests/c-fx-live.js`），不連網。
+- C 頁分成五個主題分頁：總覽（一句結論、四個數字、下一步）、費用、資金與貸款、情境、技術細節（計算出處、情境 JSON、共用信封、IHS）。每個欄位用 `data-c-group` 歸到主題、每段結果用 `data-c-pane` 標主題，切分頁只改 `#page-c` 的 `data-c-tab`，由 CSS 顯示對應的欄位與結果，不重算。「下一步」的「去填」會先切到欄位所在的分頁。
+- 貸款比較表放在容器查詢 `.loan-wrap` 裡：表格容器窄於 760px（手機，或桌機右欄）就改成每個方案一張卡片，夠寬時兩張並排。
+- `tests/c-tools.js` 用 HW2 C 分頁第六節的計算範例逐格核對（總成本 2,271,465、缺口 766,465、5 個情境的貸款／月付／負擔比），與 agent_c 的 pytest 數字相同。
+- 和 agent_c 刻意不同（team 規則優先）：生活費沒給不用城市基準補值（agent_c 會用城市基準補值並寫進假設）；E 審查沒有 PASS 時流程只回 `insufficient`，不出確定值。必要費用待確認時兩邊都回 `insufficient`，不當成 0。家庭年收入沒填時，兩邊都照樣列出教育部貸款（補貼以 0 計，提醒資格待確認）。
 
 ## 金融工具比較（D 頁）
 
@@ -118,6 +152,11 @@ node agents/run.js --provider anthropic-api --demo # 需要先在環境變數設
 
 `agents/ui.js` 在瀏覽器裡用 `rule` provider 跑協調者，顯示協調者的呼叫順序、E 的審核結論，以及五張 agent 卡片（說明、待確認、來源、模組原始輸出）。頁面明寫「目前為規則模板，不是即時 AI；數字全部來自模組計算」。這一頁不會呼叫任何外部 API；`claude-cli` 與 `anthropic-api` 在瀏覽器裡一律丟錯。
 
+- **自動執行**：不用按按鈕，每次打開這一頁就用最新資料重跑一次五個 agent（規則模板一輪約幾毫秒）。在其他分頁改資料時不會在背景跑。
+- **資料來源**：可以選「引導流程填的資料」、「C 頁表單」、「示範用虛構個案」。沒有特別選時，用最近改過的那一份；兩邊都還沒改過就用示範個案。自己選了就一直照選的，直到再換。
+- **財務授權**：協調者照 A 的授權規則跑（`Coordinator.previewStudent`），沒有 Level 2 財務授權就不派工給 C／D／E。網站目前還沒有讓學生授權的步驟，所以引導流程與 C 頁的資料在這裡會顯示「授權尚未符合本次使用條件」並提示改看示範個案；示範個案帶有虛構的授權。
+- **C 頁表單**：`app.js` 的 `cPageAgentState()` 把 C 頁算好的快照（含改過的學費、已付訂金、校方保險、月收入、寬限期與家庭年收入）原樣交給 A agent（`state.prebuilt`），所以 AI 助理的確定總額跟 C 頁一致。C 頁沒有「可接受的每月還款上限」，這個欄位這次允許留空（`state.optionalFields`），不比月付上限，畫面會寫明。
+
 ## 模組地圖
 
 | 模組 | 頁面 | 程式 | 做什麼 |
@@ -125,7 +164,7 @@ node agents/run.js --provider anthropic-api --demo # 需要先在環境變數設
 | 引導流程 | `#g` | `modules/guided/flow.js` | 四個步驟的學生流程。不自己算數字，只呼叫 A／B／C／E |
 | A 彙整 | `#a` | `modules/a/aggregate.js`、`shared/contract.js` | 發布整案快照、學生彙整頁。只讀 C 同一個 `snapshot_id` |
 | B 選校與獎學金 | `#b` | `modules/b/programmes.js` | 格拉斯哥、愛丁堡示例：學費、訂金、獎學金 |
-| C 成本與貸款 | `#c` | `modules/c/engine.js` | 總成本、缺口、貸款、月付、情境模擬。根目錄 `engine.js` 只是相容入口 |
+| C 成本與貸款 | `#c` | `modules/c/engine.js`、`tools.js`、`pipeline.js`、`view.js` | 總成本、缺口、貸款、月付、情境模擬；工具層與固定流程照 agent_c。根目錄 `engine.js` 只是相容入口 |
 | D 金融工具比較 | `#d` | `modules/d/payments.js`、`cards.js`、`fx-accounts.js`、`insurance.js`、`products.js` | 四個子分頁：匯款／支付（訂金與學費管道分開，用 C 的待付餘額）、信用卡、外幣帳戶、保險類型。沒報價不排名 |
 | E 審查 | `#e` | `modules/e/review.js` | 來源、假設、待確認。未知不能當 0 |
 | 共用常數 | — | `shared/constants.js` | 每個已核對數字和網址 |
