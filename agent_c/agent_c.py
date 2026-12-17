@@ -71,6 +71,43 @@ def parse_income_band(profile: dict[str, Any]) -> float | None:
 
 
 # --------------------------------------------------------- 2〜6 逐校試算
+PENDING_STATUSES = ("pending", "待確認")
+TWD_CODES = ("TWD", "NTD")
+
+
+def _blank(value: Any) -> bool:
+    return value is None or value == ""
+
+
+def pending_costs(costs: dict[str, Any]) -> list[str]:
+    """學費以外還沒確定的費用（B 與 C 的約定 3：待確認不能當 0）。
+
+    - 任何費用 status 是待確認
+    - 簽證費、健保附加費有列出但金額空白
+    - other_one_off 裡金額空白的項目
+    生活費沒給不算待確認：C 照 HW2 設計用城市基準補值，並寫進 assumptions。
+    """
+    out: list[str] = []
+    for key, c in costs.items():
+        if key in ("tuition", "living") or not isinstance(c, dict):
+            continue
+        if c.get("status") in PENDING_STATUSES or (
+                key in ("visa_fee", "health_surcharge") and _blank(c.get("amount"))):
+            out.append(f"costs.{key}")
+    for i, item in enumerate(costs.get("other_one_off") or []):
+        if not isinstance(item, dict) or _blank(item.get("amount")) \
+                or item.get("status") in PENDING_STATUSES:
+            label = item.get("item") if isinstance(item, dict) and item.get("item") else str(i)
+            out.append(f"costs.other_one_off:{label}")
+    return out
+
+
+def _insufficient(pid: str, prog: dict[str, Any], note: str, missing: list[str]) -> dict[str, Any]:
+    return {"school_id": pid, "university": prog.get("university"), "program": prog.get("program"),
+            "status": "insufficient", "note": note, "missing_fields": missing,
+            "assumptions": [], "sources": []}
+
+
 async def compute_program(
     prog: dict[str, Any],
     req: dict[str, Any],
@@ -84,10 +121,15 @@ async def compute_program(
     pid = prog.get("program_id", "unknown")
 
     tuition = costs.get("tuition") or {}
-    if tuition.get("amount") is None or tuition.get("status") in ("pending", "待確認"):
+    if _blank(tuition.get("amount")) or tuition.get("status") in PENDING_STATUSES:
         # B 與 C 的約定 3：待確認不能當 0
-        return {"school_id": pid, "status": "insufficient",
-                "note": "學費待確認，此學程缺口尚未完整", "assumptions": [], "sources": []}
+        return _insufficient(pid, prog, "學費待確認，此學程缺口尚未完整", ["costs.tuition"])
+    pending_items = pending_costs(costs)
+    if pending_items:
+        return _insufficient(
+            pid, prog,
+            "還有待確認的費用：" + "、".join(pending_items) + "。待確認不當成 0，總成本與缺口尚未確定",
+            pending_items)
 
     currency = tuition.get("currency", "GBP")
     fx = await tools.call("fx_rate", currency=currency, snapshot_id=snapshot_id)
@@ -110,7 +152,7 @@ async def compute_program(
         if (costs.get(key) or {}).get("amount") is not None:
             one_off += float(costs[key]["amount"])
     for item in costs.get("other_one_off") or []:
-        one_off += float(item["amount"])
+        one_off += float(item["amount"])  # 金額空白的項目已在 pending_costs 擋下
 
     twd_expenses = float(req.get("twd_expenses_twd") or 0)
     if req.get("twd_expenses_twd") is None:
@@ -125,15 +167,20 @@ async def compute_program(
         if isinstance(c, dict) and c.get("source_url"):
             sources.append({"field": key, "url": c["source_url"], "updated_at": c.get("updated_at")})
 
-    # 只扣「確定符合」的獎學金（B 與 C 的約定 2）
-    sch_foreign_equiv, sch_twd, pending_sch = 0.0, 0.0, []
+    # 只扣「確定符合」的獎學金（B 與 C 的約定 2）。
+    # 台幣計價的另外記（sch_twd_fixed），情境模擬時不跟著匯率變動。
+    sch_foreign_equiv, sch_twd, sch_twd_fixed, pending_sch = 0.0, 0.0, 0.0, []
     for s in prog.get("scholarships") or []:
         amt = s.get("amount_total_est")
-        if amt is None:
+        if _blank(amt):
             continue
         if s.get("eligibility") == "eligible":
-            s_cur = s.get("currency", currency)
-            s_fx = fx if s_cur == currency else await tools.call(
+            s_cur = str(s.get("currency") or currency).upper()
+            if s_cur in TWD_CODES:
+                sch_twd += float(amt)
+                sch_twd_fixed += float(amt)
+                continue
+            s_fx = fx if s_cur == fx["currency"] else await tools.call(
                 "fx_rate", currency=s_cur, snapshot_id=snapshot_id)
             sch_twd += float(amt) * s_fx["rate"]
             sch_foreign_equiv += float(amt) * s_fx["rate"] / fx["rate"]
@@ -182,6 +229,7 @@ async def compute_program(
         "twd_expenses": twd_expenses, "own_funds_twd": float(profile["own_funds_twd"]),
         "family_support_twd": float(profile["family_support_twd"]),
         "confirmed_scholarship_foreign": sch_foreign_equiv,
+        "confirmed_scholarship_twd": sch_twd_fixed,
         "loan_rate": ref["rate"] if ref else None,
         "amortize_months": ref["amortize_months"] if ref else None,
         "loan_cap": ref_cap, "monthly_income": income,

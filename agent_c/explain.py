@@ -31,7 +31,10 @@ SYSTEM = """你是「留學財務長 AI」的資金貸款 Agent（C），負責�
 3. 不推薦特定銀行或方案，只說明排序依據（同額比較，先看月付負擔，再比總利息）。
 4. 依序說明：總成本、資金缺口、建議貸款額、攤還月付與負擔比、最需要注意的情境、結匯申報提醒。
 5. 繁體中文，200 字以內，不用標題與條列。
-6. 金額一律三位一撇並加 NT$，例如 NT$2,251,480；百分比照原樣寫，例如 18.3%。"""
+6. 金額一律三位一撇並加 NT$，例如 NT$2,251,480；百分比照原樣寫，例如 18.3%。
+7. 每校的 loan_amount 是建議貸款；loans 裡各方案的 loan_amount 是同額比較用的金額，可能比建議貸款少。
+   寫月付時要寫明是借多少錢的月付，不可以把比較金額的月付寫成建議貸款的月付。
+   方案的 shortfall_twd 大於 0 時，要寫出該方案最多可借 max_loan_amount、還差 shortfall_twd 需另行籌措。"""
 
 
 def format_amounts(text: str) -> str:
@@ -96,9 +99,15 @@ def template_explanation(payload: dict[str, Any]) -> str:
             if s["loans"]:
                 o = s["loans"][0]
                 d = o["dsr"]
-                t += (f"同額比較、先看月付負擔再比總利息，排第一的是{o['name']}（可能符合條件），"
-                      f"攤還月付約 NT${o['monthly']:,}")
+                t += (f"各方案都以同樣的 NT${o['loan_amount']:,} 比較，先看月付負擔再比總利息，"
+                      f"排第一的是{o['name']}（可能符合條件），"
+                      f"借 NT${o['loan_amount']:,} 的攤還月付約 NT${o['monthly']:,}")
                 t += f"，負擔比 {d['dsr']*100:.1f}%。" if d["dsr"] is not None else f"；{d['note']}。"
+                if o["loan_amount"] < s["loan_amount"]:
+                    t += "比較金額低於建議貸款，實際借更多時月付會更高。"
+                if o["shortfall_twd"] > 0:
+                    t += (f"{o['name']}最多可借 NT${o['max_loan_amount']:,}，"
+                          f"只靠它還差 NT${o['shortfall_twd']:,}，需另行籌措。")
             worst = max(s["scenarios"], key=lambda x: x["gap_twd"])
             t += f"若{worst['label']}，缺口會變成 NT${worst['gap_twd']:,}。"
         if s["fx_settlement"]["needs_declaration"]:

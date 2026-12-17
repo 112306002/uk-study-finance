@@ -23,7 +23,7 @@ fin_calc_mcp.py        MCP Server :8202/mcp
 ```bash
 cd agent_c
 uv sync                                  # 安裝套件（第一次）
-uv run pytest -q                         # 25 個測試，含 HW2 範例表格的每個數字
+uv run pytest -q                         # 30 個測試，含 HW2 範例表格的每個數字
 
 # 開兩個終端機
 uv run python fin_calc_mcp.py            # 1) MCP Server
@@ -83,6 +83,7 @@ uv run --env-file .env python server.py
 | `auth-required` | 回 CONSENT 補徵 Level 2 同意 |
 | `working` | 串流進度文字，可直接顯示在 UI |
 | `completed` | Artifact `c_result` 是共用信封（9 個欄位），`payload.schools[]` 每校一筆 |
+| `completed`，信封 `status` 是 `insufficient` | 有學程的費用還待確認（學費、簽證費、健保附加費或其他一次性支出的金額空白或標待確認）。該校 `status: insufficient`，不出總成本與缺口，`missing_fields` 列出是哪幾項，A 請 B 補齊後重送。待確認不會被當成 0；生活費沒給則用城市基準補值，寫進 `assumptions` |
 | `failed` | 工具重試 2 次仍失敗，該部分標「暫時無法提供」 |
 
 **交給 D 的資料**：`payload.schools[].for_D`（月生活費、幣別、月數、學費、訂金）和 `payload.fx_snapshot_id`。

@@ -64,3 +64,69 @@ def test_number_check_catches_invented_numbers_and_guarantees():
     bad = "你一定貸得到 NT$999,999。"
     problems = check_text(bad, env["payload"])
     assert any("一定" in p for p in problems) and any("999,999" in p for p in problems)
+
+
+def test_other_pending_costs_are_not_zero():
+    """學費以外的費用待確認或金額空白，也不能當 0（B 與 C 的約定 3）。"""
+    cases = [
+        ("health_surcharge", {"amount": None, "currency": "GBP", "status": "pending"}),
+        ("visa_fee", {"amount": None, "currency": "GBP"}),
+        ("visa_fee", {"amount": 524, "currency": "GBP", "status": "待確認"}),
+    ]
+    for key, cost in cases:
+        req = load("request_hw2.json")
+        req["programs"][0]["costs"][key] = cost
+        env = asyncio.run(run_c(req, LocalTools()))
+        s = env["payload"]["schools"][0]
+        assert env["status"] == "insufficient" and s["status"] == "insufficient", key
+        assert f"costs.{key}" in s["missing_fields"]
+        assert "total_cost_twd" not in s
+
+
+def test_blank_one_off_item_is_pending_not_crash():
+    req = load("request_hw2.json")
+    req["programs"][0]["costs"]["other_one_off"].append({"item": "宿舍押金", "amount": None})
+    env = asyncio.run(run_c(req, LocalTools()))
+    s = env["payload"]["schools"][0]
+    assert s["status"] == "insufficient"
+    assert s["missing_fields"] == ["costs.other_one_off:宿舍押金"]
+
+
+def test_missing_living_still_uses_city_baseline():
+    """生活費沒給照 HW2 設計用城市基準補值（和網站版刻意不同），不算待確認。"""
+    req = load("request_hw2.json")
+    req["programs"][0]["costs"]["living"] = {"monthly": None}
+    s = asyncio.run(run_c(req, LocalTools()))["payload"]["schools"][0]
+    assert s["status"] == "ok"
+    assert any("城市基準" in a for a in s["assumptions"])
+
+
+def test_twd_scholarship_does_not_move_with_fx():
+    req = load("request_hw2.json")
+    req["programs"][0]["scholarships"] = [
+        {"id": "twd", "eligibility": "eligible", "amount_total_est": 100000, "currency": "TWD"}]
+    s = asyncio.run(run_c(req, LocalTools()))["payload"]["schools"][0]
+    assert s["confirmed_scholarship_twd"] == 100000
+    sc = {x["id"]: x for x in s["scenarios"]}
+    base, up = sc["base"], sc["fx_up_10"]
+    # 匯率 +10% 時缺口只多出總成本增加的部分，台幣獎學金不變
+    assert up["gap_twd"] - base["gap_twd"] == up["total_cost_twd"] - base["total_cost_twd"]
+    lost = sc["scholarship_lost"]
+    assert lost["gap_twd"] - base["gap_twd"] == 100000
+
+
+def test_explanation_states_compare_amount_and_shortfall():
+    """缺口超過方案上限時，說明要寫清楚月付是借多少的，以及還差多少。"""
+    req = load("request_hw2.json")
+    req["profile"]["own_funds_twd"] = 0
+    req["profile"]["family_support_twd"] = 500000
+    env = asyncio.run(run_c(req, LocalTools()))
+    s = env["payload"]["schools"][0]
+    o = s["loans"][0]
+    assert s["loan_amount"] == 1_570_000 and o["loan_amount"] == 1_000_000
+    text = template_explanation(env["payload"])
+    assert f"借 NT${o['loan_amount']:,} 的攤還月付約 NT${o['monthly']:,}" in text
+    assert "比較金額低於建議貸款" in text
+    assert f"最多可借 NT${o['max_loan_amount']:,}" in text
+    assert f"還差 NT${o['shortfall_twd']:,}" in text
+    assert check_text(text, env["payload"]) == []

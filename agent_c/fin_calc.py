@@ -320,6 +320,7 @@ def scenario_sim(
     base 需含：tuition, monthly_living, months, one_off_foreign, fx, twd_expenses,
               own_funds_twd, family_support_twd, confirmed_scholarship_foreign,
               scholarship_fx, loan_rate, amortize_months, loan_cap, monthly_income
+    選填：confirmed_scholarship_twd（台幣計價的已確定獎學金，不隨匯率變動）
     """
     scenarios = scenarios or ["base", "fx_up_10", "scholarship_lost", "rate_up_1",
                               "fx_up_10_and_scholarship_lost"]
@@ -335,19 +336,21 @@ def scenario_sim(
         fx = D(str(base["fx"]))
         sch_fx = D(str(base.get("scholarship_fx", base["fx"])))
         rate = base.get("loan_rate")  # None = 不符合任何貸款，只算缺口
-        sch = D(str(base.get("confirmed_scholarship_foreign", 0)))
+        sch = D(str(base.get("confirmed_scholarship_foreign") or 0))
+        sch_twd = D(str(base.get("confirmed_scholarship_twd") or 0))  # 台幣計價，不乘匯率
         if "fx_up_10" in sid:
             fx *= D("1.1")
             sch_fx *= D("1.1")
         if "scholarship_lost" in sid:
             sch = D(0)
+            sch_twd = D(0)
         if sid == "rate_up_1" and rate is not None:
             rate += 0.01
         cost = cost_calc(base["tuition"], base["monthly_living"], base["months"],
                          base["one_off_foreign"], float(fx), base.get("twd_expenses", 0))
         # 獎學金用未四捨五入的值帶進缺口，避免兩次捨入
         gap = gap_calc(cost["total_cost_twd"], base["own_funds_twd"],
-                       base["family_support_twd"], float(sch * sch_fx))
+                       base["family_support_twd"], float(sch * sch_fx + sch_twd))
         cap = base.get("loan_cap") or 0
         loan = min(gap["suggested_loan_twd"], cap) if rate is not None else 0
         if loan > 0:
