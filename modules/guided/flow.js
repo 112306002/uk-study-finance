@@ -37,6 +37,9 @@
   var DEMO_SOURCE = "示範：虛構來源";
   var MIN_SOURCE_LENGTH = 5;
   var RESOLVABLE_FEE = "school-insurance";
+  // 財務授權（A 的 Level 2）：協調者要有這份授權，才會派工給 C／D／E。格式同 Coordinator.demoCase()。
+  var CONSENT_LEVEL = 2;
+  var CONSENT_DAYS = 30;
 
   // kind: int 整數、num 數字。positive: 必須大於 0。required: 不能留空。
   var FIELDS = [
@@ -117,6 +120,35 @@
       if (f.max !== undefined && n > f.max) { errors[f.id] = name + "不能晚於 " + f.max + "。"; }
     });
     return { ok: Object.keys(errors).length === 0, errors: errors, values: values };
+  }
+
+  /** 學生勾選授權：寫入 state.consent（A 的 P.fromDemoState 會讀），30 天後到期。now 可傳入以固定時間（測試用）。 */
+  function grantConsent(state, now) {
+    var start = now === undefined ? Date.now() : new Date(now).getTime();
+    state.consent = {
+      consent_level: CONSENT_LEVEL,
+      consent_expires_at: new Date(start + CONSENT_DAYS * 24 * 60 * 60 * 1000).toISOString(),
+      marketing_consent: false,
+      special_status_consent: false,
+      uses_offshore_model: false,
+    };
+    return state.consent;
+  }
+
+  /** 取消勾選：清掉授權，之後協調者不再派工給 C／D／E。 */
+  function revokeConsent(state) {
+    delete state.consent;
+  }
+
+  function consentHtml(state) {
+    var c = state.consent;
+    var status = c
+      ? '<div class="src"><span class="tag ok">已授權</span> 到期時間：' + esc(String(c.consent_expires_at).slice(0, 10)) + "。取消勾選就會立刻撤回。</div>"
+      : '<div class="src"><span class="tag pending">未授權</span> 不勾也可以繼續填，這一頁照樣試算；只是「AI 助理（試作）」不會用你的資料做成本、貸款與金融工具試算。</div>';
+    return "<fieldset><legend>財務資料授權</legend>" +
+      '<label class="g-pick"><input type="checkbox" data-g-consent="1"' + (c ? " checked" : "") + " /> " +
+      "我同意本站用我填的財務資料（自備款、家庭支援、獎學金）做成本、缺口與貸款試算，並交給「AI 助理（試作）」的成本、金融工具與合規檢查使用。</label>" +
+      '<p class="fine">資料只留在你的瀏覽器裡，不會送出，也不會用於行銷。授權 ' + CONSENT_DAYS + " 天後到期。</p>" + status + "</fieldset>";
   }
 
   function pendingEntry(state, key) {
@@ -433,7 +465,7 @@
       '<span class="fine">只想看放行後的畫面？這會填入虛構的個人資料與「' + DEMO_SOURCE + "」，畫面會全程標示是虛構示範。</span></div>";
     return "<h2>第 1 步　先填你的狀況</h2>" +
       '<p class="lede">這些數字只留在你的瀏覽器裡，不會送出。標「假設」的欄位已有預設值，可以改。空白不會被當成 0。</p>' +
-      demo + groups;
+      demo + groups + consentHtml(state);
   }
 
   function pendingStatus(entry) {
@@ -845,6 +877,12 @@
         render();
         return;
       }
+      if (attr(target, "data-g-consent")) {
+        if (target.checked) grantConsent(state);
+        else revokeConsent(state);
+        render();
+        return;
+      }
       var award = attr(target, "data-g-award");
       if (award && key) {
         if (!state.awards[key]) state.awards[key] = {};
@@ -924,6 +962,9 @@
     evaluate: evaluate,
     missingItems: missingItems,
     demoState: demoState,
+    grantConsent: grantConsent,
+    revokeConsent: revokeConsent,
+    CONSENT_DAYS: CONSENT_DAYS,
     goTo: goTo,
     renderHtml: renderHtml,
     mount: mount,

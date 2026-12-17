@@ -481,7 +481,7 @@ check("網站：AI 助理用 C 頁或引導流程的資料時，沒有財務授�
   assert.strictEqual(ctl.view.result, null);
   var page = app.html("ai-root");
   assert.ok(has(page, "授權尚未符合本次使用條件"));
-  assert.ok(has(page, "可以先選「示範用虛構個案」"));
+  assert.ok(has(page, "第 1 步勾選「財務資料授權」"));
   assert.ok(!has(page, 'data-ai-agent="cost"'));
   // 舊版的「用引導流程執行」按鈕照樣能按，一樣不試算。
   app.dispatch("click", { "data-ai-action": "run-guided" });
@@ -489,6 +489,41 @@ check("網站：AI 助理用 C 頁或引導流程的資料時，沒有財務授�
   assert.ok(has(app.html("ai-root"), "授權尚未符合本次使用條件"));
   app.dispatch("click", { "data-ai-source": "demo" });
   assert.strictEqual((app.html("ai-root").match(/data-ai-agent="/g) || []).length, 5);
+});
+
+check("網站：引導流程第 1 步勾選財務授權後，AI 助理才用引導流程與 C 頁的資料試算；取消勾選就撤回", function () {
+  var app = loadApp();
+  var ctl = app.sandbox.AgentUI.controller;
+  var flow = app.sandbox.GuidedFlow.controller.state;
+  app.dispatch("click", { "data-g-action": "demo" });
+  app.dispatch("click", { "data-g-action": "goto", "data-g-step": "1" });
+  assert.ok(has(app.html("g-root"), "財務資料授權"));
+  assert.ok(has(app.html("g-root"), "未授權"));
+  // 還沒勾：引導流程的資料不試算。
+  app.dispatch("click", { "data-ai-source": "guided" });
+  assert.strictEqual(ctl.view.result, null);
+  // 勾選：寫入 Level 2 授權，30 天後到期。
+  app.dispatch("change", { "data-g-consent": "1" }, { checked: true });
+  assert.strictEqual(flow.consent.consent_level, 2);
+  assert.strictEqual(flow.consent.marketing_consent, false);
+  var days = (Date.parse(flow.consent.consent_expires_at) - Date.now()) / 86400000;
+  assert.ok(days > 29.9 && days <= 30, "授權 30 天後到期");
+  assert.ok(has(app.html("g-root"), "已授權"));
+  app.dispatch("click", { "data-ai-source": "guided" });
+  assert.ok(ctl.view.result, ctl.view.error);
+  assert.strictEqual((app.html("ai-root").match(/data-ai-agent="/g) || []).length, 5);
+  // C 頁的資料沿用同一份授權。
+  app.dispatch("click", { "data-ai-source": "c" });
+  assert.ok(ctl.view.result, ctl.view.error);
+  assert.ok(has(app.html("ai-root"), 'data-ai-agent="cost"'));
+  // 取消勾選：立刻撤回，兩種資料都不再試算。
+  app.dispatch("change", { "data-g-consent": "1" }, { checked: false });
+  assert.strictEqual(flow.consent, undefined);
+  app.dispatch("click", { "data-ai-source": "guided" });
+  assert.strictEqual(ctl.view.result, null);
+  assert.ok(has(app.html("ai-root"), "授權尚未符合本次使用條件"));
+  app.dispatch("click", { "data-ai-source": "c" });
+  assert.strictEqual(ctl.view.result, null);
 });
 
 check("網站：AI 助理沒特別選來源時，用最近改過的那一份；自己選了就照選的", function () {
