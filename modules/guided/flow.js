@@ -227,7 +227,7 @@
       };
     }
     var plan = published.plan;
-    var review = E.review({ lines: plan.lines, scenario: published.scenario });
+    var review = A.reviewSnapshot(published, E.review);
     var summary = A.summarize(published, review);
 
     var funding = published.funding || {};

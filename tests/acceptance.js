@@ -679,7 +679,7 @@ check("C→E：plan.lines 帶 zeroEvidence，無此費用且有零費證據與�
   ], "S-zero-review");
   var line = pub.plan.lines.filter(function (item) { return item.id === "ins-01"; })[0];
   assert.strictEqual(line.zeroEvidence, true);
-  var review = E.review({ lines: pub.plan.lines, scenario: pub.scenario });
+  var review = A.reviewSnapshot(pub, E.review);
   assert.deepStrictEqual(review.blockers, []);
   assert.strictEqual(review.verdict, "PASS");
   var summary = A.summarize(pub, review);
@@ -898,6 +898,18 @@ else console.log("\nAll " + passed + " acceptance tests passed.");
 
 // C 情境模擬的驗收在 tests/scenarios.js。從這裡載入，CI 的 Acceptance tests 步驟就會一併跑到。
 console.log("");
+require("./a-profile.js");
+// A4 includes deferred async work; isolate it from the legacy agent suite.
+require("child_process").execFileSync(process.execPath,[require("path").join(__dirname,"a-consent.js")],{stdio:"inherit"});
+require("./a-release.js");
+require("./a-handoff.js");
+require("child_process").execFileSync(process.execPath,[require("path").join(__dirname,"a-workflow.js")],{stdio:"inherit"});
+require("child_process").execFileSync(process.execPath,[require("path").join(__dirname,"a-revision.js")],{stdio:"inherit"});
+require("./a-report.js");
+require("child_process").execFileSync(process.execPath,[require("path").join(__dirname,"a-decision.js")],{stdio:"inherit"});
+require("child_process").execFileSync(process.execPath,[require("path").join(__dirname,"a-integration.js")],{stdio:"inherit"});
+require("child_process").execFileSync(process.execPath,[require("path").join(__dirname,"a-city.js")],{stdio:"inherit"});
+require("child_process").execFileSync(process.execPath,[require("path").join(__dirname,"a-end-to-end.js")],{stdio:"inherit"});
 require("./scenarios.js");
 
 // 引導流程的驗收在 tests/guided-flow.js，同樣從這裡載入。

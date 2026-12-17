@@ -48,8 +48,10 @@
     for (var i = 0; i < REQUIRED.length; i++) {
       if (!has(fee, REQUIRED[i])) return "缺必填欄 " + REQUIRED[i] + "，拒收，不把缺欄當成 null。";
     }
-    if (typeof fee.fee_id !== "string" || !fee.fee_id) return "fee_id 無效";
-    if (typeof fee.item_version !== "number" || !isFinite(fee.item_version) || fee.item_version < 1) {
+    if (["fee_id","school_id","program_id","intake"].some(function(k){return !nonempty(fee[k]);})) return "費用身分無效";
+    if (fee.amount !== null && (typeof fee.amount !== "number" || !isFinite(fee.amount))) return "金額必須是有限數值或 null";
+    if (Object.prototype.hasOwnProperty.call(Object.prototype, fee.fee_id)) return "fee_id 為保留識別，拒收";
+    if (!Number.isSafeInteger(fee.item_version) || fee.item_version < 1) {
       return "item_version 無效";
     }
     if (FLAGS.indexOf(fee.inclusion_flag) < 0) return "inclusion_flag 無效";
@@ -78,15 +80,14 @@
     return null;
   }
 
-  function contentKey(fee) {
-    return JSON.stringify({
-      amount: fee.amount,
-      currency: fee.currency,
-      inclusion_flag: fee.inclusion_flag,
-      included_in_fee_id: fee.included_in_fee_id,
-      zero_evidence: !!fee.zero_evidence,
-    });
+  // Sort object keys recursively: JSON property order is not a version change.
+  function canonical(value) {
+    if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
+    if (value && typeof value === "object") return "{" + Object.keys(value).sort().filter(function(k){return value[k] !== undefined;}).map(function(k){return JSON.stringify(k) + ":" + canonical(value[k]);}).join(",") + "}";
+    return JSON.stringify(value);
   }
+
+  function contentKey(fee) { return canonical(fee); }
 
   function inclusionGraphError(fees) {
     var byId = {};
@@ -113,7 +114,40 @@
     return null;
   }
 
+  function record(value) {
+    return !!value && typeof value === "object" && !Array.isArray(value);
+  }
+
+  function nonempty(value) { return typeof value === "string" && !!value.trim(); }
+
+  // Checks identity and structure only; status=error is valid transport, not permission to publish.
+  function validateEnvelope(envelope, expected) {
+    var errors = [];
+    if (!record(envelope) || !record(expected)) return {ok:false, errors:["缺交接資料或預期身分"]};
+    ["plan_id", "revision", "agent"].forEach(function (key) {
+      if (!has(expected,key) || !has(envelope,key) || envelope[key] !== expected[key]) errors.push(key + " 不符");
+    });
+    if (!nonempty(envelope.plan_id)) errors.push("plan_id 無效");
+    if (!Number.isSafeInteger(envelope.revision) || envelope.revision < 1) errors.push("revision 無效");
+    if (["B","C","D","E"].indexOf(envelope.agent) < 0) errors.push("agent 無效");
+    if (["ok","insufficient","error"].indexOf(envelope.status) < 0) errors.push("status 無效");
+    if (!nonempty(envelope.generated_at) || !/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(envelope.generated_at) || !isFinite(Date.parse(envelope.generated_at))) errors.push("generated_at 無效");
+    if (!has(envelope,"payload") || (envelope.status === "ok" ? !record(envelope.payload) : envelope.payload !== null && !record(envelope.payload))) errors.push("payload 無效");
+    if (!Array.isArray(envelope.assumptions)) errors.push("assumptions 無效");
+    if (!Array.isArray(envelope.sources)) errors.push("sources 無效");
+    if (typeof envelope.ai_generated !== "boolean") errors.push("ai_generated 無效");
+    ["school_id","program_id","intake"].forEach(function(key){
+      if (has(expected,key) && (!record(envelope.payload) || envelope.payload[key] !== expected[key])) errors.push(key + " 不符");
+    });
+    if (has(expected,"required_fee_ids")) {
+      var items = envelope.payload && envelope.payload.items;
+      if (!Array.isArray(expected.required_fee_ids) || !Array.isArray(items) || expected.required_fee_ids.some(function(id){return !items.some(function(item){return item && item.fee_id === id;});})) errors.push("缺必要費用識別");
+    }
+    return {ok: errors.length === 0, errors: errors};
+  }
+
   return {
+    validateEnvelope: validateEnvelope,
     FLAGS: FLAGS,
     REQUIRED: REQUIRED,
     toEngineInclusion: function (flag) {
