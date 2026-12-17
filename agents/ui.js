@@ -86,7 +86,7 @@
       result.agents.map(agentCard).join("");
   }
 
-  var CONSENT_HINT = "目前網站還沒有讓學生給財務授權的步驟，所以引導流程和 C 頁的資料先不能在這裡試算；可以先選「示範用虛構個案」。";
+  var CONSENT_HINT = "請先到「引導流程」第 1 步勾選「財務資料授權」（C 頁的資料也沿用這個授權），或先選「示範用虛構個案」。";
   var SOURCES = [
     { id: "guided", label: "引導流程填的資料" },
     { id: "c", label: "C 頁表單" },
@@ -108,7 +108,7 @@
     var html =
       '<div class="banner ai-notice" role="note">' + esc(NOTICE) + "</div>" +
       '<p class="fine"><b>自動執行</b>：每次打開這一頁，都用下面選的資料重跑一次。</p>' +
-      '<details class="say"><summary>這一頁怎麼運作</summary><p class="fine say-body">五個 agent 各負責一個模組（A 個人資料與快照、B 選校、C 成本、D 付款與金融工具、E 合規），由協調者依序呼叫，再交給 E 審核。這一頁不會連到任何外部服務。沒有特別選資料來源時，用你最近改過的那一份；都沒改過就用示範個案。引導流程與 C 頁的資料要先有財務授權才能試算。</p></details>' +
+      '<details class="say"><summary>這一頁怎麼運作</summary><p class="fine say-body">五個 agent 各負責一個模組（A 個人資料與快照、B 選校、C 成本、D 付款與金融工具、E 合規），由協調者依序呼叫，再交給 E 審核。這一頁不會連到任何外部服務。沒有特別選資料來源時，用你最近改過的那一份；都沒改過就用示範個案。引導流程與 C 頁的資料，要先在引導流程第 1 步勾選「財務資料授權」才能試算。</p></details>' +
       '<div class="row-actions" role="group" aria-label="資料來源">' + picker + "</div>";
     if (current) html += '<p class="fine" data-ai-current="' + esc(current) + '">這次用的資料：' + esc(sourceLabel(current)) + "。</p>";
     if (view.notes && view.notes.length) {

@@ -220,6 +220,31 @@ check("流程：簽證費、健保附加費金額空白，或 other_one_off 有�
   assert.deepStrictEqual(school.missing_fields, [{ field: "costs.other_one_off:宿舍押金", label: "宿舍押金" }]);
 });
 
+check("家庭年收入級距：只認 4 個固定值，代表值與 C 頁下拉選單相同；範圍不只抓第一個數字，看不懂的當沒填", function () {
+  var cases = { "<=114萬": 1140000, "≦114萬": 1140000, "114-120萬": 1200000, "114~120萬": 1200000, "114 – 120 萬": 1200000,
+    "120-200萬": 2000000, ">200萬": 2000001, "＞200萬": 2000001 };
+  Object.keys(cases).forEach(function (band) {
+    assert.strictEqual(P.parseIncomeBand({ family_income_band: band }), cases[band], band);
+  });
+  ["120萬以上", "約 150 萬", "synthetic", "1140000"].forEach(function (band) {
+    assert.strictEqual(P.parseIncomeBand({ family_income_band: band }), null, band);
+  });
+  assert.strictEqual(P.parseIncomeBand({ family_income_twd: 900000, family_income_band: ">200萬" }), 900000, "有數字就用數字");
+  // 和 C 頁下拉選單的值相同。
+  var html = require("fs").readFileSync(require("path").join(__dirname, "..", "index.html"), "utf8");
+  Object.keys(P.FAMILY_INCOME_BANDS).forEach(function (band) {
+    assert.ok(html.indexOf('<option value="' + P.FAMILY_INCOME_BANDS[band] + '">') >= 0, band);
+  });
+  var req = clone(HW2);
+  req.profile.family_income_band = "120萬以上";
+  var school = P.runC(req).envelope.payload.schools[0];
+  assert.ok(school.assumptions.some(function (a) { return a.indexOf("看不懂家庭年收入級距「120萬以上」") >= 0; }));
+  req = clone(HW2);
+  req.profile.family_income_band = ">200萬";
+  school = P.runC(req).envelope.payload.schools[0];
+  assert.ok(school.loans.every(function (o) { return o.loan_id !== "MOE-STUDY-ABROAD"; }), "超過 200 萬排除教育部貸款");
+});
+
 check("流程：D 回傳的校方保險加進台幣支出並計預備金；hold（E 沒放行）不出確定值", function () {
   var req = clone(HW2);
   req.handoff_to_C = { mandatory_insurance_twd: 20000 };

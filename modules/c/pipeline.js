@@ -58,16 +58,33 @@
     };
   }
 
-  // family_income_twd（數字）或 family_income_band（如 "<=114萬"）→ 年收入上限。
+  // 家庭年收入級距：A 只能送這 4 個值（照教育部留學貸款的門檻），代表值與 C 頁的下拉選單相同。
+  // 和 agent_c 的 FAMILY_INCOME_BANDS 一樣。
+  var FAMILY_INCOME_BANDS = {
+    "<=114萬": 1140000,   // 寬限期利息全額補貼
+    "114-120萬": 1200000, // 補貼一半
+    "120-200萬": 2000000, // 自付
+    ">200萬": 2000001,    // 超過 200 萬上限，通常不符資格
+  };
+
+  // 全形轉半形、去空白，≦／≤ 寫成 <=，≧／≥ 寫成 >，~、～、–、—、至 寫成 -。
+  function normalizeIncomeBand(band) {
+    return String(band)
+      .replace(/[！-～]/g, function (ch) { return String.fromCharCode(ch.charCodeAt(0) - 0xfee0); })
+      .replace(/\s+/g, "")
+      .replace(/[≦≤]/g, "<=")
+      .replace(/>=|[≧≥]/g, ">")
+      .replace(/[~–—至]/g, "-");
+  }
+
+  // family_income_twd（數字）或 family_income_band（4 個固定級距之一）→ 代表的年收入。
+  // 看不懂的級距回 null，當成沒填，不從文字裡猜數字。
   function parseIncomeBand(profile) {
     profile = profile || {};
     if (!blank(profile.family_income_twd)) return Number(profile.family_income_twd);
-    var band = profile.family_income_band;
-    if (!band) return null;
-    var m = /([\d.]+)\s*萬/.exec(String(band));
-    if (m) return Number(m[1]) * 10000;
-    m = /[\d,]+/.exec(String(band));
-    return m ? Number(m[0].replace(/,/g, "")) : null;
+    if (blank(profile.family_income_band)) return null;
+    var value = FAMILY_INCOME_BANDS[normalizeIncomeBand(profile.family_income_band)];
+    return value === undefined ? null : value;
   }
 
   function insufficient(pid, prog, note, missing, extra) {
@@ -203,7 +220,10 @@
     var income = blank(profile.expected_monthly_income_twd) ? null : Number(profile.expected_monthly_income_twd);
     if (!income) assumptions.push("未提供畢業後預期月收入，負擔比無法計算，需以保證人或家庭收入評估");
     var familyIncome = parseIncomeBand(profile);
-    if (familyIncome === null) assumptions.push("未提供家庭年收入，寬限期利息以「無補貼」保守估計");
+    if (familyIncome === null && !blank(profile.family_income_band)) {
+      assumptions.push("看不懂家庭年收入級距「" + profile.family_income_band + "」（只接受 " + Object.keys(FAMILY_INCOME_BANDS).join("、") +
+        "），當成沒填，寬限期利息以「無補貼」保守估計");
+    } else if (familyIncome === null) assumptions.push("未提供家庭年收入，寬限期利息以「無補貼」保守估計");
 
     // 5. 貸款配對
     var loans = { options: [], excluded: [], ranking_basis: null };
@@ -418,6 +438,7 @@
     REQUIRED_CONSENT_LEVEL: REQUIRED_CONSENT_LEVEL,
     checkRequest: checkRequest,
     parseIncomeBand: parseIncomeBand,
+    FAMILY_INCOME_BANDS: FAMILY_INCOME_BANDS,
     computeProgram: computeProgram,
     runC: runC,
     attachExplanation: attachExplanation,

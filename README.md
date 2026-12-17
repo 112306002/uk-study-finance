@@ -50,7 +50,7 @@ node tests/acceptance.js
 npm test
 ```
 
-`test-c-module.js` 是原本的 C 模組測試。`tests/acceptance.js` 對規格裡的驗收數字，以及 B／D／E 的交接。`tests/scenarios.js` 對 C 的情境模擬（匯率 ±、已核定獎學金落空、最壞情況）。`tests/guided-flow.js` 對引導流程（待確認怎麼擋、學生自報怎麼標、示範個案、步驟切換）。`tests/d-products.js` 對 D 的金融工具比較（數字都有來源、null 不當 0、信用卡與臺銀手續費試算、保險不加總）。`tests/agents.js` 對 AI Agent 層（rule provider 結果固定、協調者呼叫順序、待確認不當 0、模型編造數字會被拒絕、沒有指令或金鑰時報錯、AI 助理分頁）。後四個由 `tests/acceptance.js` 最後載入，所以跑驗收就會一併跑到；也可以單獨跑 `node tests/scenarios.js`、`node tests/guided-flow.js`、`node tests/d-products.js`、`node tests/agents.js`。GitHub Actions（`.github/workflows/test.yml`）在 push 和 pull request 時跑 `test-c-module.js` 和 `tests/acceptance.js`，情境與引導流程測試跟著後者執行。
+`test-c-module.js` 是原本的 C 模組測試。`tests/acceptance.js` 對規格裡的驗收數字，以及 B／D／E 的交接。`tests/scenarios.js` 對 C 的情境模擬（匯率 ±、已核定獎學金落空、最壞情況）。`tests/guided-flow.js` 對引導流程（待確認怎麼擋、學生自報怎麼標、示範個案、步驟切換）。`tests/d-products.js` 對 D 的金融工具比較（數字都有來源、null 不當 0、信用卡與臺銀手續費試算、保險不加總）。`tests/agents.js` 對 AI Agent 層（rule provider 結果固定、協調者呼叫順序、待確認不當 0、模型編造數字會被拒絕、沒有指令或金鑰時報錯、AI 助理分頁）。後四個由 `tests/acceptance.js` 最後載入，所以跑驗收就會一併跑到；也可以單獨跑 `node tests/scenarios.js`、`node tests/guided-flow.js`、`node tests/d-products.js`、`node tests/agents.js`。GitHub Actions（`.github/workflows/test.yml`）在 push 和 pull request 時跑兩個工作：`npm test`（`test-c-module.js`、`tests/acceptance.js` 與它載入的測試，以及 A 的城市、授權、決策、端到端、整合、版本、流程測試），和 `agent_c` 的 `uv run pytest`。
 
 ## 情境模擬（C 頁）
 
@@ -154,7 +154,7 @@ node agents/run.js --provider anthropic-api --demo # 需要先在環境變數設
 
 - **自動執行**：不用按按鈕，每次打開這一頁就用最新資料重跑一次五個 agent（規則模板一輪約幾毫秒）。在其他分頁改資料時不會在背景跑。
 - **資料來源**：可以選「引導流程填的資料」、「C 頁表單」、「示範用虛構個案」。沒有特別選時，用最近改過的那一份；兩邊都還沒改過就用示範個案。自己選了就一直照選的，直到再換。
-- **財務授權**：協調者照 A 的授權規則跑（`Coordinator.previewStudent`），沒有 Level 2 財務授權就不派工給 C／D／E。網站目前還沒有讓學生授權的步驟，所以引導流程與 C 頁的資料在這裡會顯示「授權尚未符合本次使用條件」並提示改看示範個案；示範個案帶有虛構的授權。
+- **財務授權**：協調者照 A 的授權規則跑（`Coordinator.previewStudent`），沒有 Level 2 財務授權就不派工給 C／D／E。學生在引導流程第 1 步勾選「財務資料授權」後（寫入 `state.consent`，Level 2，30 天後到期，取消勾選立刻撤回），引導流程與 C 頁的資料才會交給 C／D／E 試算；C 頁沿用同一份授權。沒勾時會顯示「授權尚未符合本次使用條件」並提示去勾選或改看示範個案；示範個案帶有虛構的授權。不勾也能照常使用引導流程與各分頁。
 - **C 頁表單**：`app.js` 的 `cPageAgentState()` 把 C 頁算好的快照（含改過的學費、已付訂金、校方保險、月收入、寬限期與家庭年收入）原樣交給 A agent（`state.prebuilt`），所以 AI 助理的確定總額跟 C 頁一致。C 頁沒有「可接受的每月還款上限」，這個欄位這次允許留空（`state.optionalFields`），不比月付上限，畫面會寫明。
 
 ## 模組地圖

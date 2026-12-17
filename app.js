@@ -698,6 +698,9 @@
     }
     state.prebuilt = {};
     state.prebuilt[key] = pre;
+    // 財務授權沿用引導流程第 1 步的勾選：學生授權一次，C 頁的資料也能交給 AI 助理。
+    var guided = G.controller && G.controller.state;
+    if (guided && guided.consent) state.consent = JSON.parse(JSON.stringify(guided.consent));
     return {
       state: state,
       notes: [
