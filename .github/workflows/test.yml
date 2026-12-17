@@ -12,7 +12,25 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: C module tests
-        run: node test-c-module.js
-      - name: Acceptance tests
-        run: node tests/acceptance.js
+      # test-c-module.js、tests/acceptance.js（含情境、C、引導流程、D、AI 助理與部分 A 測試），
+      # 以及 acceptance 沒載入的 A 測試（城市、授權、決策、端到端、整合、版本、流程）。
+      - name: Website tests
+        run: npm test
+
+  agent_c:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent_c
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install uv
+        run: pip install uv
+      # 測試不呼叫任何模型 API，不需要金鑰。
+      - name: Agent C tests (pytest)
+        run: |
+          uv sync --locked
+          uv run pytest -q

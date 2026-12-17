@@ -50,7 +50,7 @@ node tests/acceptance.js
 npm test
 ```
 
-`test-c-module.js` 是原本的 C 模組測試。`tests/acceptance.js` 對規格裡的驗收數字，以及 B／D／E 的交接。`tests/scenarios.js` 對 C 的情境模擬（匯率 ±、已核定獎學金落空、最壞情況）。`tests/guided-flow.js` 對引導流程（待確認怎麼擋、學生自報怎麼標、示範個案、步驟切換）。`tests/d-products.js` 對 D 的金融工具比較（數字都有來源、null 不當 0、信用卡與臺銀手續費試算、保險不加總）。`tests/agents.js` 對 AI Agent 層（rule provider 結果固定、協調者呼叫順序、待確認不當 0、模型編造數字會被拒絕、沒有指令或金鑰時報錯、AI 助理分頁）。後四個由 `tests/acceptance.js` 最後載入，所以跑驗收就會一併跑到；也可以單獨跑 `node tests/scenarios.js`、`node tests/guided-flow.js`、`node tests/d-products.js`、`node tests/agents.js`。GitHub Actions（`.github/workflows/test.yml`）在 push 和 pull request 時跑 `test-c-module.js` 和 `tests/acceptance.js`，情境與引導流程測試跟著後者執行。
+`test-c-module.js` 是原本的 C 模組測試。`tests/acceptance.js` 對規格裡的驗收數字，以及 B／D／E 的交接。`tests/scenarios.js` 對 C 的情境模擬（匯率 ±、已核定獎學金落空、最壞情況）。`tests/guided-flow.js` 對引導流程（待確認怎麼擋、學生自報怎麼標、示範個案、步驟切換）。`tests/d-products.js` 對 D 的金融工具比較（數字都有來源、null 不當 0、信用卡與臺銀手續費試算、保險不加總）。`tests/agents.js` 對 AI Agent 層（rule provider 結果固定、協調者呼叫順序、待確認不當 0、模型編造數字會被拒絕、沒有指令或金鑰時報錯、AI 助理分頁）。後四個由 `tests/acceptance.js` 最後載入，所以跑驗收就會一併跑到；也可以單獨跑 `node tests/scenarios.js`、`node tests/guided-flow.js`、`node tests/d-products.js`、`node tests/agents.js`。GitHub Actions（`.github/workflows/test.yml`）在 push 和 pull request 時跑兩個工作：`npm test`（`test-c-module.js`、`tests/acceptance.js` 與它載入的測試，以及 A 的城市、授權、決策、端到端、整合、版本、流程測試），和 `agent_c` 的 `uv run pytest`。
 
 ## 情境模擬（C 頁）
 

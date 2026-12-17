@@ -23,7 +23,7 @@ fin_calc_mcp.py        MCP Server :8202/mcp
 ```bash
 cd agent_c
 uv sync                                  # 安裝套件（第一次）
-uv run pytest -q                         # 30 個測試，含 HW2 範例表格的每個數字
+uv run pytest -q                         # 33 個測試，含 HW2 範例表格的每個數字
 
 # 開兩個終端機
 uv run python fin_calc_mcp.py            # 1) MCP Server
@@ -69,7 +69,7 @@ uv run --env-file .env python server.py
 | `consent_level` | ✓ | 小於 2 時，C 回 `auth-required` |
 | `fx_snapshot_id` | | 填 B 鎖定的匯率快照；沒填就用最新快照 |
 | `profile.own_funds_twd`、`family_support_twd`、`degree` | ✓ | 缺任何一個，C 回 `input-required` |
-| `profile.family_income_band` 或 `family_income_twd` | | 用來判斷貸款資格與利息補貼；沒填時教育部貸款照樣列出，補貼以 0 保守估計，並提醒資格待確認 |
+| `profile.family_income_band` 或 `family_income_twd` | | 用來判斷貸款資格與利息補貼。級距只接受 4 個值：`<=114萬`（全額補貼）、`114-120萬`（補貼一半）、`120-200萬`（自付）、`>200萬`（超過上限，通常不符資格）；全形、空白、`~`、`≦` 等寫法會自動統一。看不懂的級距當成沒填，寫進 `assumptions`。沒填時教育部貸款照樣列出，補貼以 0 保守估計，並提醒資格待確認 |
 | `profile.expected_monthly_income_twd` | | 用來算負擔比；沒填就註明需以保證人收入計算 |
 | `programs` | ✓ | 直接放 B 成本 JSON 的 `programs` 陣列 |
 | `twd_expenses_twd` | | 機票等台幣支出 |

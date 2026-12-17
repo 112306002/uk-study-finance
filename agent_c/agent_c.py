@@ -56,18 +56,37 @@ def check_request(req: dict[str, Any]) -> dict[str, Any]:
     return {"auth_required": False, "missing": missing}
 
 
+# 家庭年收入級距：A 只能送這 4 個值（照教育部留學貸款的門檻）。對應的代表值與網站 C 頁的下拉選單相同：
+#   <=114萬 寬限期利息全額補貼、114-120萬 補貼一半、120-200萬 自付、>200萬 通常不符資格（超過 200 萬上限）。
+FAMILY_INCOME_BANDS = {
+    "<=114萬": 1_140_000,
+    "114-120萬": 1_200_000,
+    "120-200萬": 2_000_000,
+    ">200萬": 2_000_001,
+}
+
+
+def normalize_income_band(band: Any) -> str:
+    """全形轉半形、去空白，≦／≤ 寫成 <=，≧／≥ 寫成 >，~、～、–、—、至 寫成 -。"""
+    text = "".join(chr(ord(ch) - 0xFEE0) if "！" <= ch <= "～" else ch for ch in str(band))
+    text = re.sub(r"\s+", "", text)
+    for old, new in (("≦", "<="), ("≤", "<="), (">=", ">"), ("≧", ">"), ("≥", ">")):
+        text = text.replace(old, new)
+    return re.sub(r"[~–—至]", "-", text)
+
+
 def parse_income_band(profile: dict[str, Any]) -> float | None:
-    """family_income_twd（數字）或 family_income_band（如 "<=114萬"）→ 年收入上限。"""
+    """family_income_twd（數字）或 family_income_band（4 個固定級距之一）→ 代表的年收入。
+
+    看不懂的級距回 None，當成沒填（補貼以 0 保守估計），不從文字裡猜數字。
+    """
     if profile.get("family_income_twd") is not None:
         return float(profile["family_income_twd"])
     band = profile.get("family_income_band")
-    if not band:
+    if band in (None, ""):
         return None
-    m = re.search(r"([\d.]+)\s*萬", str(band))
-    if m:
-        return float(m.group(1)) * 10000
-    m = re.search(r"[\d,]+", str(band))
-    return float(m.group(0).replace(",", "")) if m else None
+    value = FAMILY_INCOME_BANDS.get(normalize_income_band(band))
+    return float(value) if value is not None else None
 
 
 # --------------------------------------------------------- 2〜6 逐校試算
@@ -201,7 +220,10 @@ async def compute_program(
     if not income:
         assumptions.append("未提供畢業後預期月收入，負擔比無法計算，需以保證人或家庭收入評估")
     family_income = parse_income_band(profile)
-    if family_income is None:
+    if family_income is None and profile.get("family_income_band") not in (None, ""):
+        assumptions.append(f"看不懂家庭年收入級距「{profile['family_income_band']}」（只接受 "
+                           + "、".join(FAMILY_INCOME_BANDS) + "），當成沒填，寬限期利息以「無補貼」保守估計")
+    elif family_income is None:
         assumptions.append("未提供家庭年收入，寬限期利息以「無補貼」保守估計")
 
     loans: dict[str, Any] = {"options": [], "excluded": [], "ranking_basis": None}

@@ -130,3 +130,43 @@ def test_explanation_states_compare_amount_and_shortfall():
     assert f"最多可借 NT${o['max_loan_amount']:,}" in text
     assert f"還差 NT${o['shortfall_twd']:,}" in text
     assert check_text(text, env["payload"]) == []
+
+
+def test_family_income_bands_are_the_four_fixed_values():
+    """A 只送 4 個固定級距；代表值和網站 C 頁的下拉選單相同。範圍不會只抓第一個數字。"""
+    from agent_c import parse_income_band
+    from fin_calc import _subsidy_share
+    cases = {
+        "<=114萬": (1_140_000, 1.0),
+        "≦114萬": (1_140_000, 1.0),
+        "114-120萬": (1_200_000, 0.5),
+        "114~120萬": (1_200_000, 0.5),
+        "114 – 120 萬": (1_200_000, 0.5),
+        "120-200萬": (2_000_000, 0.0),
+        ">200萬": (2_000_001, 0.0),
+        "＞200萬": (2_000_001, 0.0),
+    }
+    for band, (income, share) in cases.items():
+        got = parse_income_band({"family_income_band": band})
+        assert got == income, band
+        assert _subsidy_share(got) == share, band
+
+
+def test_unknown_band_is_treated_as_missing_not_guessed():
+    from agent_c import parse_income_band
+    for band in ("120萬以上", "約 150 萬", "synthetic", "1140000"):
+        assert parse_income_band({"family_income_band": band}) is None, band
+    req = load("request_hw2.json")
+    req["profile"]["family_income_band"] = "120萬以上"
+    s = asyncio.run(run_c(req, LocalTools()))["payload"]["schools"][0]
+    assert any("看不懂家庭年收入級距「120萬以上」" in a for a in s["assumptions"])
+    moe = next(o for o in s["loans"] if o["loan_id"] == "MOE-STUDY-ABROAD")
+    assert moe["grace_subsidy_share"] == 0.0
+
+
+def test_over_200_band_excludes_moe_loan():
+    req = load("request_hw2.json")
+    req["profile"]["family_income_band"] = ">200萬"
+    s = asyncio.run(run_c(req, LocalTools()))["payload"]["schools"][0]
+    assert all(o["loan_id"] != "MOE-STUDY-ABROAD" for o in s["loans"])
+    assert any(x["loan_id"] == "MOE-STUDY-ABROAD" for x in s["loans_excluded"])
