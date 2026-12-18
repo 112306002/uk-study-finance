@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>留學財務長 AI：原型現況與對話顧問新架構</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&amp;display=swap"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+html,body{margin:0;height:100%;background:#F4F4F6;overflow:hidden;-webkit-font-smoothing:antialiased}
+#stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;background:#FFFFFF;box-shadow:0 30px 80px rgba(13,13,13,0.10)}
+#stage>section{position:absolute;left:0;top:0;width:1920px;height:1080px;display:none}
+#stage>section.on{display:flex;animation:slidein 700ms cubic-bezier(0.22,1,0.36,1) both}
+#stage>section.off{display:flex;animation:slideout 450ms cubic-bezier(0.4,0,1,1) both;pointer-events:none}
+@keyframes slidein{from{opacity:0;transform:scale(1.015)}to{opacity:1;transform:none}}
+@keyframes slideout{from{opacity:1}to{opacity:0;transform:scale(0.99)}}
+section{padding:128px 128px 160px;background:#FFFFFF;color:#0D0D0D;font-family:'Inter','Noto Sans TC',Arial,sans-serif;box-sizing:border-box;display:flex;flex-direction:column;gap:40px}
+h1{font-size:120px;font-weight:600;line-height:1.1;letter-spacing:-0.03em;margin:0;color:#0D0D0D}
+h2{font-size:60px;font-weight:600;line-height:1.25;letter-spacing:-0.02em;margin:0;color:#0D0D0D}
+h3{font-size:32px;font-weight:600;line-height:1.35;letter-spacing:-0.01em;margin:0;color:#0D0D0D}
+p{font-size:26px;line-height:1.6;margin:0;color:#5D5D6B}
+ul{margin:0;padding-left:30px}
+li{font-size:26px;line-height:1.6;color:#5D5D6B;margin-bottom:8px}
+a{color:#0D0D0D}
+.lead{font-size:32px;line-height:1.55;color:#0D0D0D}
+.small{font-size:24px;line-height:1.5;color:#6E6E80}
+.eyebrow{font-size:24px;font-weight:500;line-height:1.4;color:#8E8EA0;letter-spacing:0.02em}
+.titleblock{display:flex;flex-direction:column;gap:14px}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:28px}
+.tags{display:flex;gap:14px;align-items:center}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.grid4{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.card{background:#FAFAFB;border:1px solid #ECECF1;border-radius:28px;padding:36px;box-sizing:border-box;display:flex;flex-direction:column;gap:14px;box-shadow:0 1px 2px rgba(13,13,13,0.03),0 12px 32px rgba(13,13,13,0.04)}
+.card.done{background:#F3FAF7;border:1px solid #D5EEE3}
+.card.new{background:#F4F7FF;border:1px solid #D9E3FC}
+.card.plain{background:#FAFAFB;border:1px solid #ECECF1}
+.num{font-size:40px;font-weight:600;color:#0D0D0D;line-height:1.1;letter-spacing:-0.02em;font-variant-numeric:tabular-nums}
+.flow{display:flex;align-items:stretch;gap:14px}
+.node{flex:1;background:#F3FAF7;border:1px solid #D5EEE3;border-radius:24px;padding:26px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px}
+.arrow{font-size:32px;color:#B4B4C2;align-self:center;margin:0}
+.bar{background:#0D0D0D;border-radius:28px;padding:28px 36px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px}
+.bar p{color:#C9C9D3}
+.bar h3{color:#FFFFFF}
+.meta{display:grid;grid-template-columns:200px 1fr;gap:12px 24px;border-top:1px solid #ECECF1;padding-top:24px}
+.meta .k{font-weight:600;color:#0D0D0D}
+.glow{position:absolute;left:840px;top:0px;width:1080px;height:1080px;border-radius:540px;background:radial-gradient(circle at 35% 40%,rgba(165,180,252,0.55) 0%,rgba(153,246,228,0.40) 38%,rgba(253,230,138,0.30) 62%,rgba(255,255,255,0) 78%);filter:blur(20px)}
+.glow.low{left:1020px;top:280px;width:800px;height:800px;border-radius:400px;opacity:0.7}
+.coverbody{display:flex;flex-direction:column;gap:36px;width:1200px}
+.pill{font-size:24px;font-weight:500;line-height:1.4;color:#0D0D0D;background:#FFFFFF;border:1px solid #E3E3E8;border-radius:999px;padding:8px 22px;align-self:flex-start;box-shadow:0 4px 16px rgba(13,13,13,0.05)}
+.info{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;border-top:1px solid #ECECF1;padding-top:30px}
+.box{background:#F3FAF7;border:1px solid #D5EEE3;border-radius:24px;padding:28px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px}
+.box.new{background:#F4F7FF;border:1px solid #D9E3FC;box-shadow:0 16px 40px rgba(37,99,235,0.10)}
+.box.person{background:#FAFAFB;border:1px solid #ECECF1}
+.darrow{font-size:40px;color:#B4B4C2;align-self:center;margin:0}
+.archrow{display:flex;align-items:center;gap:18px}
+.loopline{background:#F4F7FF;border:1px solid #D9E3FC;border-radius:999px;padding:18px 32px;box-sizing:border-box;align-self:flex-start}
+.loopline p{color:#1E3A8A}
+.chat{display:flex;flex-direction:column;gap:22px;width:1380px;align-self:center}
+.msg{display:flex;gap:20px;align-items:flex-start;position:relative}
+.msg.user{align-self:flex-end;justify-content:flex-end}
+.avatar{width:52px;height:52px;border-radius:26px;flex:none;background:radial-gradient(circle at 30% 30%,#A5B4FC 0%,#6EE7B7 60%,#FCD34D 100%)}
+.botbody{position:relative;display:flex;flex-direction:column;flex:1}
+.bubble{max-width:1100px;padding:18px 30px;border-radius:30px;font-size:28px;line-height:1.55;box-sizing:border-box}
+.bubble.user{background:#F4F4F5;color:#0D0D0D}
+.bubble.bot{padding:8px 0;border-radius:0;color:#0D0D0D}
+.typing{position:absolute;left:0;top:12px;display:flex;gap:10px;align-items:center;opacity:0}
+.dot{width:14px;height:14px;border-radius:7px;background:#B4B4C2}
+.mock{display:grid;grid-template-columns:1fr 1fr;gap:32px}
+.panel{background:#FFFFFF;border:1px solid #ECECF1;border-radius:32px;padding:32px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;box-shadow:0 2px 4px rgba(13,13,13,0.03),0 24px 64px rgba(13,13,13,0.08)}
+.panelhead{display:flex;align-items:center;gap:14px;border-bottom:1px solid #F0F0F3;padding-bottom:14px}
+.panelhead p{font-size:26px;font-weight:600;color:#0D0D0D}
+.mini{width:36px;height:36px;border-radius:18px;flex:none;background:radial-gradient(circle at 30% 30%,#A5B4FC 0%,#6EE7B7 60%,#FCD34D 100%)}
+.track{height:10px;background:#F0F0F3;border-radius:5px}
+.fill{height:10px;width:25%;background:#0D0D0D;border-radius:5px}
+.steps{display:flex;gap:22px;flex-wrap:wrap}
+.ask{font-size:28px;line-height:1.5;color:#0D0D0D}
+.chips{display:flex;flex-wrap:wrap;gap:12px}
+.chip{font-size:24px;line-height:1.4;padding:10px 22px;border:1px solid #E3E3E8;border-radius:999px;color:#0D0D0D;background:#FFFFFF;box-sizing:border-box;box-shadow:0 2px 8px rgba(13,13,13,0.04)}
+.chip.skip{border:1px dashed #B4B4C2;color:#6E6E80;box-shadow:none}
+.rcard{border:1px solid #ECECF1;border-radius:22px;padding:22px 26px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;background:#FAFAFB}
+.rrow{display:flex;justify-content:space-between;align-items:center;gap:16px}
+.amt{font-size:28px;font-weight:600;color:#0D0D0D;font-variant-numeric:tabular-nums;text-align:right}
+.btns{display:flex;gap:12px;margin-top:6px}
+.btn{font-size:24px;font-weight:500;padding:8px 22px;border-radius:999px;background:#0D0D0D;color:#FFFFFF}
+.btn.ghost{background:#FFFFFF;color:#0D0D0D;border:1px solid #D4D4DC}
+.foot{position:absolute;left:128px;bottom:64px;width:1664px;display:flex;justify-content:space-between;box-sizing:border-box}
+.foot p{font-size:24px;color:#A0A0AE}
+table{border-collapse:collapse;width:100%}
+th{font-size:24px;font-weight:600;color:#8E8EA0;text-align:left;padding:10px 16px;border-bottom:1px solid #E3E3E8;vertical-align:top}
+td{font-size:24px;line-height:1.5;color:#5D5D6B;text-align:left;padding:14px 16px;border-bottom:1px solid #F0F0F3;vertical-align:top}
+td.who{color:#0D0D0D;font-weight:600}
+td.ours{color:#1E40AF}
+.tag{font-size:24px;font-weight:500;line-height:1.4;padding:4px 16px;border-radius:999px;align-self:flex-start;white-space:nowrap}
+.head .tag{align-self:flex-end}
+.tag.done{background:#E6F6EF;color:#0B6B4F}
+.tag.new{background:#E8EFFE;color:#1D4ED8}
+.tag.frank{background:#F4F4F5;color:#3F3F46}
+.tag.ref{background:#F4F4F5;color:#3F3F46}
+.tag.pending{background:#FFF1E0;color:#9A4A00}
+.tag.self{background:#F1EAFE;color:#5B21B6}
+@keyframes rise{from{opacity:0;transform:translateY(28px);filter:blur(10px)}to{opacity:1;transform:translateY(0);filter:blur(0px)}}
+@keyframes pop{from{opacity:0;transform:translateY(14px) scale(0.96);filter:blur(6px)}to{opacity:1;transform:translateY(0) scale(1);filter:blur(0px)}}
+@keyframes glowin{from{opacity:0;transform:scale(0.85)}}
+@keyframes wipe{from{opacity:0;clip-path:inset(0 100% 0 0)}to{opacity:1;clip-path:inset(0 0 0 0)}}
+@keyframes typing{0%{opacity:0}15%{opacity:1}80%{opacity:1}100%{opacity:0}}
+@keyframes bob{from{transform:translateY(0)}to{transform:translateY(-8px)}}
+.rv{animation:rise 900ms cubic-bezier(0.22,1,0.36,1) both;animation-delay:calc(var(--i) * 80ms + 100ms)}
+.rp{animation:pop 700ms cubic-bezier(0.22,1,0.36,1) both;animation-delay:calc(var(--i) * 80ms + 100ms)}
+.glow{animation:glowin 1600ms cubic-bezier(0.22,1,0.36,1) both}
+.fill{animation:wipe 1200ms cubic-bezier(0.22,1,0.36,1) both;animation-delay:900ms}
+.msg.user{animation:rise 800ms cubic-bezier(0.22,1,0.36,1) both;animation-delay:var(--d)}
+.typing{animation:typing 1000ms ease both;animation-delay:var(--d)}
+.dot{animation:bob 450ms ease-in-out 4 alternate both;animation-delay:var(--d)}
+.dot.d2{animation-delay:calc(var(--d) + 150ms)}
+.dot.d3{animation-delay:calc(var(--d) + 300ms)}
+.bubble.bot{animation:wipe 1100ms cubic-bezier(0.22,1,0.36,1) both;animation-delay:calc(var(--d) + 950ms)}
+.msg.bot .avatar{animation:pop 600ms cubic-bezier(0.22,1,0.36,1) both;animation-delay:var(--d)}
+
+#bar{position:fixed;left:0;top:0;height:3px;width:0;background:linear-gradient(90deg,#A5B4FC,#6EE7B7,#FCD34D);transition:width 600ms cubic-bezier(0.22,1,0.36,1);z-index:10}
+#nav{position:fixed;right:24px;bottom:20px;display:flex;align-items:center;gap:6px;padding:6px;border-radius:999px;background:rgba(255,255,255,0.85);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid #E3E3E8;box-shadow:0 8px 24px rgba(13,13,13,0.08);font:500 14px Inter,'Noto Sans TC',sans-serif;color:#0D0D0D;transition:opacity 400ms;z-index:10}
+#nav button{border:0;background:transparent;width:34px;height:34px;border-radius:17px;font-size:16px;cursor:pointer;color:#0D0D0D}
+#nav button:hover{background:#F0F0F3}
+#count{min-width:62px;text-align:center;font-variant-numeric:tabular-nums}
+body.idle #nav{opacity:0}
+body.idle{cursor:none}
+#notes{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);max-width:880px;padding:16px 22px;border-radius:18px;background:rgba(13,13,13,0.88);color:#F4F4F5;font:400 16px/1.6 Inter,'Noto Sans TC',sans-serif;display:none;z-index:10}
+body.shownotes #notes{display:block}
+#help{position:fixed;left:24px;bottom:24px;font:400 13px Inter,'Noto Sans TC',sans-serif;color:#8E8EA0;transition:opacity 400ms;z-index:10}
+body.idle #help{opacity:0}
+@media (prefers-reduced-motion: reduce){#stage *,#stage>section{animation:none !important} .typing{display:none}}
+@media print{
+  @page{size:1920px 1080px;margin:0}
+  html,body{height:auto;overflow:visible;background:#fff}
+  #stage{position:static;transform:none !important;width:auto;height:auto;box-shadow:none}
+  #stage>section{position:relative;display:flex !important;page-break-after:always;break-after:page}
+  #stage *{animation:none !important}
+  .typing{display:none}
+  #bar,#nav,#notes,#help{display:none !important}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div id="stage">
+<section id="cover" style="padding:128px;justify-content:center">
+<div class="glow" data-alt="decorative"></div>
+<div class="coverbody">
+<p class="pill rv" style="--i:0">Agentic AI 在金融領域的應用｜期末專題</p>
+<h1 class="rv" style="--i:1">留學財務長 AI</h1>
+<p class="lead rv" style="--i:2">英國碩士留學的財務規劃代理人：原型現況與對話顧問新架構</p>
+<div class="info rv" style="--i:3">
+<div><p class="small">組別</p><p class="lead">第八組</p></div>
+<div><p class="small">期末報告</p><p class="lead">12/24（四）13:10</p></div>
+<div><p class="small">版本</p><p class="lead">組內對齊版・12/18</p></div>
+</div>
+<div class="tags rv" style="--i:4"><p class="tag done">已實作</p><p class="small">現在 repo 裡跑得動的部分</p><p class="tag new" style="margin-left:24px">新設計</p><p class="small">還沒寫成程式的想法</p></div>
+</div>
+
+</section>
+<section id="problem">
+<div class="titleblock rv" style="--i:0"><p class="eyebrow">問題</p><div class="head"><h2>學生想去英國讀碩士，最常卡在「錢」這一關</h2></div></div>
+<div class="cards">
+<div class="card plain rp" style="--i:1"><p class="num">01</p><h3>要算的很多</h3><p>學費、生活費、匯率、保險，資料散在各校網站。</p></div>
+<div class="card plain rp" style="--i:2"><p class="num">02</p><h3>要找的很多</h3><p>獎學金、留學貸款、付款管道，每一種都有自己的條件。</p></div>
+<div class="card plain rp" style="--i:3"><p class="num">03</p><h3>算錯代價高</h3><p>數字一錯，家裡的決定就跟著錯，所以每個數字都要查得到來源。</p></div>
+</div>
+<p class="lead rv" style="--i:4">我們的做法：五個 agent 分工，把一位學生的資料變成一份算得清楚、查得到來源的留學財務規劃。</p>
+<div class="foot"><p>留學財務長 AI｜第八組｜Agentic AI 在金融領域的應用</p><p>02 / 14</p></div>
+
+</section>
+<section id="proto">
+<div class="titleblock rv" style="--i:0"><p class="eyebrow">原型現況</p><div class="head"><h2>原型現在長怎樣</h2><div class="tags"><p class="tag done">已實作</p></div></div></div>
+<div class="cards">
+<div class="card done rp" style="--i:1"><p class="num">#g</p><h3>引導流程</h3><p>一步步帶學生填資料，最後看到結果。</p></div>
+<div class="card done rp" style="--i:2"><p class="num">#a–#e</p><h3>五個模組分頁</h3><p>個人資料、選校獎學金、成本、金融工具、審查，可以分開看。</p></div>
+<div class="card done rp" style="--i:3"><p class="num">#ai</p><h3>AI 助理（試作）</h3><p>目前只有資料來源按鈕，還不能自由打字聊天。</p></div>
+</div>
+<div class="meta rv" style="--i:4">
+<p class="k">網站</p><p>frankfangcode.github.io/uk-study-finance</p>
+<p class="k">範圍</p><p>英國兩個學程：Glasgow MSc Data Science &amp; AI、Edinburgh MSc Data Science</p>
+<p class="k">狀態</p><p>Demo 用內建虛構案例；網站註明比較方案用，不構成錄取、簽證或貸款承諾</p>
+</div>
+<div class="foot"><p>留學財務長 AI｜第八組｜Agentic AI 在金融領域的應用</p><p>03 / 14</p></div>
+
+</section>
+<section id="flow">
+<div class="titleblock rv" style="--i:0"><p class="eyebrow">原型現況</p><div class="head"><h2>五個 agent，由協調者照順序串起來</h2><div class="tags"><p class="tag done">已實作</p></div></div></div>
+<div class="flow">
+<div class="node rp" style="--i:1"><p class="num">A</p><h3>個人資料</h3><p>整理學生資料，存成快照。</p></div>
+<p class="arrow rp" style="--i:2">→</p>
+<div class="node rp" style="--i:3"><p class="num">B</p><h3>選校獎學金</h3><p>對應學程和可申請的獎學金。</p></div>
+<p class="arrow rp" style="--i:4">→</p>
+<div class="node rp" style="--i:5"><p class="num">C</p><h3>成本</h3><p>總成本、缺口、貸款、情境。</p></div>
+<p class="arrow rp" style="--i:6">→</p>
+<div class="node rp" style="--i:7"><p class="num">D</p><h3>金融工具</h3><p>付款、信用卡、外幣帳戶、保險。</p></div>
+<p class="arrow rp" style="--i:8">→</p>
+<div class="node rp" style="--i:9"><p class="num">E</p><h3>審查</h3><p>檢查每個數字和結論。</p></div>
+</div>
+<div class="bar rv" style="--i:10"><h3>協調者</h3><p>A → B → C → D → E 依序執行。E 沒通過，C 的數字只能顯示「尚未確定」。</p></div>
+<p class="rv" style="--i:11">模型可以換：預設用規則，離線也能跑；也能接 Claude。</p>
+<div class="foot"><p>留學財務長 AI｜第八組｜Agentic AI 在金融領域的應用</p><p>04 / 14</p></div>
+
+</section>
+<section id="agentc">
+<div class="titleblock rv" style="--i:0"><p class="eyebrow">原型現況・成本</p><div class="head"><h2>C 成本 agent：用工具算，不讓模型心算</h2><div class="tags"><p class="tag done">已實作</p><p class="tag frank">Frank 負責</p></div></div></div>
+<div class="two">
+<div class="card done rp" style="--i:1"><h3>8 個唯讀工具（MCP）</h3><p>匯率、成本計算、缺口計算、貸款配對、攤還試算、負債比、情境模擬、外幣結匯。</p><p>固定 7 步流程，每一步都呼叫工具，數字全部由工具算出。</p></div>
+<div class="card done rp" style="--i:2"><h3>情境和缺資料</h3><p>情境：英鎊漲跌 10%、利率加 1 個百分點、沒拿到獎學金、最壞情況。</p><p>缺必要欄位就停下來要資料，不自己亂補。</p></div>
+</div>
+<div class="meta rv" style="--i:3">
+<p class="k">版本</p><p>Python 版（MCP 工具）和網站用的 JavaScript 版</p>
+<p class="k">測試案例</p><p>HW2 範例：總成本 2,271,465、缺口 766,465</p>
+</div>
+<div class="foot"><p>留學財務長 AI｜第八組｜Agentic AI 在金融領域的應用</p><p>05 / 14</p></div>
+
+</section>
+<section id="agentd">
+<div class="titleblock rv" style="--i:0"><p class="eyebrow">原型現況・金融工具</p><div class="head"><h2>D 金融工具 agent：只比較，不推薦</h2><div class="tags"><p class="tag done">已實作</p><p class="tag frank">Frank 負責</p></div></div></div>
+<div class="cards">
+<div class="card done rp" style="--i:1"><h3>付款管道</h3><p>學費怎麼匯到英國，各管道的費用和時間並排比較。</p></div>
+<div class="card done rp" style="--i:2"><h3>信用卡與外幣帳戶</h3><p>列出條件和費用，讓學生自己判斷。</p></div>
+<div class="card done rp" style="--i:3"><h3>保險</h3><p>發現缺了必要保險，就退回 C 重算；要有附來源的金額才會算進去。</p></div>
+</div>
+<p class="lead rv" style="--i:4">原則：查不到的欄位寫「待確認」，絕不當成 0；只列比較，不替學生挑產品。</p>
+<div class="foot"><p>留學財務長 AI｜第八組｜Agentic AI 在金融領域的應用</p><p>06 / 14</p></div>
+
+</section>
+<section id="guard">
+<div class="titleblock rv" style="--i:0"><p class="eyebrow">原型現況・護欄</p><div class="head"><h2>防止 AI 亂講數字，也保護學生資料</h2><div class="tags"><p class="tag done">已實作</p></div></div></div>
+<div class="grid4">
+<div class="card done rp" style="--i:1"><h3>數字檢查</h3><p>說明裡的金額、百分比、日期、網址，一定要在 agent 資料裡找得到，不然改用規則範本。</p></div>
+<div class="card done rp" style="--i:2"><h3>待確認不等於 0</h3><p>缺的資料標「待確認」；E 沒通過的結果標「尚未確定」。</p></div>
+<div class="card done rp" style="--i:3"><h3>分級授權</h3><p>第 1 級只做選校；第 2 級才能試算財務，30 天到期。每個 agent 只看自己需要的欄位。</p></div>
+<div class="card done rp" style="--i:4"><h3>撤回就清掉</h3><p>學生撤回授權，這次的資料整個清除。</p></div>
+</div>
+<div class="foot"><p>留學財務長 AI｜第八組｜Agentic AI 在金融領域的應用</p><p>07 / 14</p></div>
+
+</section>
+<section id="loop">
+<div class="titleblock rv" style="--i:0"><p class="eyebrow">原型現況與新設計</p><div class="head"><h2>協調者的退回迴圈：已經有的，和要加的</h2></div></div>
+<div class="two">
+<div class="card done rp" style="--i:1"><p class="tag done">已實作</p><h3>現在就會退回</h3><ul><li>E 判定「退修」並指定 A、B 或 C，就從那一步重跑</li><li>最多 2 輪，還不行就停下並標記「轉真人」</li><li>D 發現缺必要保險，退回 C 重算</li><li>學生改條件，只重跑受影響的部分，也能做假設試算</li></ul></div>
+<div class="card new rp" style="--i:2"><p class="tag new">新設計</p><h3>要加上的兩條</h3><ul><li>E 也可以退回 D</li><li>缺的是只有學生知道的資料，協調者請對話顧問回頭問學生，問到再局部重跑</li></ul></div>
+</div>
+<div class="foot"><p>留學財務長 AI｜第八組｜Agentic AI 在金融領域的應用</p><p>08 / 14</p></div>
+
+</section>
+<section id="arch">
+<div class="glow low" data-alt="decorative"></div>
+<div class="titleblock rv" style="--i:0"><p class="eyebrow">新設計</p><div class="head"><h2>前面放一位對話顧問，後面五個 agent 不變</h2><div class="tags"><p class="tag new">新設計</p></div></div></div>
+<div class="archrow">
+<div class="box person rp" style="width:220px;--i:2"><h3>學生</h3><p>用說的</p></div>
+<p class="darrow rp" style="--i:3">⇄</p>
+<div class="box new rp" style="width:420px;--i:4"><h3>對話顧問</h3><p>聊天、問缺的資料、解釋結果</p><p class="tag new">新設計</p></div>
+<p class="darrow rp" style="--i:5">→</p>
+<div class="box rp" style="width:300px;--i:6"><h3>協調者</h3><p>照順序叫 agent</p><p class="tag done">已實作</p></div>
+<p class="darrow rp" style="--i:7">→</p>
+<div class="box rp" style="width:360px;--i:8"><h3>五個 agent 不變</h3><p>A 個人資料・B 選校獎學金</p><p>C 成本・D 金融工具</p><p>E 審查</p></div>
+</div>
+<div class="loopline rv" style="--i:10"><p>↺ 協調者 → 對話顧問：缺只有學生知道的資料就回頭問；算好的結果也由顧問解釋。</p></div>
+<p class="rv" style="--i:11">學生不用一次填完表單：先聊，顧問一次只問一件缺的事，資料夠了才交給後面計算。</p>
+<div class="foot"><p>留學財務長 AI｜第八組｜Agentic AI 在金融領域的應用</p><p>09 / 14</p></div>
+
+</section>
+<section id="dialogue">
+<div class="titleblock rv" style="--i:0"><p class="eyebrow">新設計・體驗</p><div class="head"><h2>示意：學生跟對話顧問聊起來會像這樣</h2><div class="tags"><p class="tag new">新設計</p></div></div></div>
+<div class="chat">
+<div class="msg user" style="--d:400ms"><p class="bubble user">我想去英國讀資料科學，家裡大概能出一百萬。</p></div>
+<div class="msg bot" style="--d:1200ms"><div class="avatar" data-alt="decorative"></div><div class="botbody"><div class="typing"><div class="dot"></div><div class="dot d2"></div><div class="dot d3"></div></div><p class="bubble bot">收到，家庭支援 NT$1,000,000，標「學生自報」。下一題：你自己存了多少？沒有就填 0。</p></div></div>
+<div class="msg user" style="--d:3500ms"><p class="bubble user">50 萬。</p></div>
+<div class="msg bot" style="--d:4200ms"><div class="avatar" data-alt="decorative"></div><div class="botbody"><div class="typing"><div class="dot"></div><div class="dot d2"></div><div class="dot d3"></div></div><p class="bubble bot">要試算資金，需要你同意財務授權。資料只給成本、金融工具、審查三個 agent，30 天到期，隨時可以撤回。</p></div></div>
+<div class="msg bot" style="--d:6500ms"><div class="avatar" data-alt="decorative"></div><div class="botbody"><div class="typing"><div class="dot"></div><div class="dot d2"></div><div class="dot d3"></div></div><p class="bubble bot">兩校總成本和缺口目前「尚未確定」，因為校方強制保險還待確認。問到之後，我只重跑受影響的部分。</p></div></div>
+</div>
+<div class="foot"><p>留學財務長 AI｜第八組｜Agentic AI 在金融領域的應用</p><p>10 / 14</p></div>
+
+</section>
+<section id="uimock">
+<div class="titleblock rv" style="--i:0"><p class="eyebrow">新設計・介面</p><div class="head"><h2>畫面示意：逐步提問、進度、結果卡片</h2><div class="tags"><p class="tag new">新設計</p></div></div></div>
+<div class="mock">
+<div class="panel rp" style="--i:2">
+<div class="panelhead"><div class="mini" data-alt="decorative"></div><p>小財・對話顧問</p></div>
+<div class="rrow"><p class="small">已完成 1／4：入學時間</p><p class="tag self">學生自報</p></div>
+<div class="track"><div class="fill"></div></div>
+<div class="steps"><p class="small">✓ 想讀什麼</p><p class="small">● 入學時間</p><p class="small">○ 財務授權</p><p class="small">○ 資金</p></div>
+<p class="ask rv" style="--i:5">你預計什麼時候入學？</p>
+<div class="chips"><p class="chip rp" style="--i:7">2027 年 9 月</p><p class="chip rp" style="--i:8">其他年份（學費改標假設）</p><p class="chip skip rp" style="--i:9">還不確定，先跳過</p></div>
+<p class="small">跳過的欄位標「待確認」，不會當成 0。</p>
+</div>
+<div class="panel rp" style="--i:4">
+<div class="panelhead"><p>你的兩個方案</p></div>
+<div class="rcard rp" style="--i:7"><h3>Glasgow｜MSc Data Science &amp; AI</h3><div class="rrow"><p class="small">學費（2027-28）</p><p class="amt">£34,815</p></div><p class="small">來源：校方學程頁・11/10 查</p><div class="rrow"><p class="small">總成本／缺口</p><p class="tag pending">尚未確定・保險待確認</p></div><div class="btns"><p class="btn">數字怎麼來</p><p class="btn ghost">加入比較</p></div></div>
+<div class="rcard rp" style="--i:9"><div class="rrow"><h3>Edinburgh｜MSc Data Science</h3><p class="amt">£47,680</p></div><div class="rrow"><p class="small">總成本／缺口</p><p class="tag pending">尚未確定</p></div></div>
+<p class="btn ghost rp" style="align-self:flex-start;--i:11">列出需要人工確認的項目</p>
+</div>
+</div>
+<div class="foot"><p>留學財務長 AI｜第八組｜Agentic AI 在金融領域的應用</p><p>11 / 14</p></div>
+
+</section>
+<section id="advisor">
+<div class="titleblock rv" style="--i:0"><p class="eyebrow">新設計・規格</p><div class="head"><h2>對話顧問 agent 的設計</h2><div class="tags"><p class="tag new">新設計</p></div></div></div>
+<div class="grid4">
+<div class="card new rp" style="--i:1"><h3>目標</h3><p>聽懂學生想做什麼，一次只問一個缺的項目；資料夠了就交棒，最後用對話解釋結果。</p></div>
+<div class="card new rp" style="--i:2"><h3>工具</h3><p>新寫：抽取欄位。沿用：A 的資料檢查、授權請求、協調者執行、局部重跑和假設試算。</p></div>
+<div class="card new rp" style="--i:3"><h3>記憶</h3><p>短期：這次對話，每個欄位記來源（學生自報／待確認），推測的要學生確認。長期：同意授權後才保存，撤回或到期就刪除。</p></div>
+<div class="card new rp" style="--i:4"><h3>模型</h3><p>用大型語言模型理解和措辭，不自己算數字；輸出一樣要通過數字檢查。</p></div>
+</div>
+<p class="rv" style="--i:5">交棒條件：A 的資料檢查通過，加上學生同意第 2 級財務授權。角色調整：小財從固定提示變成對話顧問，數字只放在標明來源 agent 的卡片，不放進對話泡泡。</p>
+<div class="foot"><p>留學財務長 AI｜第八組｜Agentic AI 在金融領域的應用</p><p>12 / 14</p></div>
+
+</section>
+<section id="next">
+<div class="titleblock rv" style="--i:0"><p class="eyebrow">下一步</p><div class="head"><h2>限制和接下來要做的</h2></div></div>
+<div class="two">
+<div class="card plain rp" style="--i:1"><h3>目前的限制</h3><ul><li>只有英國、兩個學程；英國是第一個市場</li><li>對話顧問還沒寫成程式</li><li>學校規定的保險還待確認</li><li>學生用的正式畫面還在設計，前端樣式正在改</li></ul></div>
+<div class="card plain rp" style="--i:2"><h3>12/24 報告前要一起決定</h3><ul><li>對話顧問要不要放進報告，當成下一版設計</li><li>Demo 用內建虛構案例完整跑一次</li><li>每個人講哪一段（簡報由 Frank 做）</li></ul></div>
+</div>
+<p class="lead rv" style="--i:3">有想法直接在群組講，我再改進簡報。</p>
+<div class="foot"><p>留學財務長 AI｜第八組｜Agentic AI 在金融領域的應用</p><p>13 / 14</p></div>
+
+</section>
+<section id="refs">
+<div class="titleblock rv" style="--i:0"><p class="eyebrow">附錄</p><div class="head"><h2>參考了哪些留學代辦和選校工具</h2><div class="tags"><p class="tag ref">參考</p></div></div></div>
+<table class="rv" style="--i:1">
+<tr><th style="width:280px">誰</th><th>他們怎麼幫學生找學校</th><th style="width:560px">我們借鏡什麼</th></tr>
+<tr><td class="who"><a href="https://www.hotcoursesabroad.com/india/find-your-course/how-to-choose-the-right-course/best-tool-to-find-the-right-university-and-course/">IDP 選課工具</a></td><td>依序問程度、入學時間、科系、國家、預算、成績；結果分理想、穩妥、挑戰，可收藏、並排比較</td><td class="ours">一次一題、照固定順序；兩個方案並排比較</td></tr>
+<tr><td class="who"><a href="https://topuniversities.com/student-info/choosing-university/how-use-our-new-course-matching-tool-find-right-university-you">QS 選課工具</a></td><td>第一步只問 3 題，都能跳過；細節之後再用篩選補；學程分概覽、費用、申請分頁</td><td class="ours">先少問、可跳過，跳過的標「待確認」</td></tr>
+<tr><td class="who"><a href="https://leapscholar.com/blog/university-shortlist-by-leap-scholar/">LeapScholar</a></td><td>卡片寫總學費、修業時間和「為什麼適合你」；收藏後一直提示可以找顧問</td><td class="ours">結果卡片附「數字怎麼來」；需要時轉真人</td></tr>
+<tr><td class="who"><a href="https://yocket.com/blog/yocket-admit-predictor">Yocket</a></td><td>分成「現在就符合」和「差一點，要改進什麼」</td><td class="ours">缺口用假設試算說明怎麼補上</td></tr>
+<tr><td class="who"><a href="https://uptogo.com.tw/教育/留學代辦/">台灣代辦常見流程</a></td><td>一對一先問學經歷、語言、預算、職涯目標，再做落點分析、給選校清單；提醒要問清收費明細</td><td class="ours">先問目標和預算；費用透明，數字都有來源</td></tr>
+</table>
+<div class="foot"><p>留學財務長 AI｜第八組｜Agentic AI 在金融領域的應用</p><p>14 / 14</p></div>
+
+</section>
+</div>
+<div id="notes"></div>
+<div id="help">← → 換頁　F 全螢幕　N 講稿</div>
+<div id="nav"><button id="prev" aria-label="上一頁">‹</button><span id="count"></span><button id="next" aria-label="下一頁">›</button><button id="fs" aria-label="全螢幕">⤢</button></div>
+<script>
+(function(){
+  var notes = ["給組員的快速對齊版：先看原型做到哪，再看對話顧問的新想法。綠色是已實作，藍色是新設計，橘色只用來表示「待確認」。", "重點是可信的數字，不是聊天機器人。", "組員正在改前端樣式，畫面會變，但三個入口的功能不變。README 寫正式 Demo 還沒放行。", "E 是守門員：它的判定決定成本數字能不能算確定。", "重點：數字是工具算的，模型只負責說明。", "不推薦金融產品，是為了避開替人做金融建議的問題。", "這頁回答老師最可能問的：AI 會不會亂講數字？學生資料安不安全？", "「轉真人」目前是流程停下並列出原因，還沒有真的真人顧問服務。新設計沿用現有的局部重跑和假設試算。", "後面的五個工作流程完全不動，新增的只有最前面這一層。", "示意對話，不是系統輸出。訊息會自己一條條出現，顧問回答前先顯示「輸入中」。顧問一次只問一件事、照原樣記下學生說的數字、不自己算，結果誠實標出還不確定的地方。", "示意畫面，用我們自己的名稱小財。學費是原型資料庫裡兩個學程 2027-28 的公布值；總成本和缺口由成本 agent 算，保險待確認前標「尚未確定」。顏色沿用原型：橘色是待確認、紫色是學生自報。", "大部分工具都是現成的，新程式主要是抽取欄位和對話本身。現在的小財只說固定提示、不顯示數字，這是角色上的改變。", "報告時間：12/24（四）13:10。", "來源：IDP https://www.hotcoursesabroad.com/india/find-your-course/how-to-choose-the-right-course/best-tool-to-find-the-right-university-and-course/ ；QS https://topuniversities.com/student-info/choosing-university/how-use-our-new-course-matching-tool-find-right-university-you ；LeapScholar https://leapscholar.com/blog/university-shortlist-by-leap-scholar/ ；Yocket https://yocket.com/blog/yocket-admit-predictor ；台灣代辦流程整理 https://uptogo.com.tw/教育/留學代辦/ 。都是 12/18 查的公開頁面，只借鏡流程和互動方式，不用他們的品牌、圖示或文案。"];
+  var stage = document.getElementById('stage');
+  var slides = Array.prototype.slice.call(stage.children);
+  var n = slides.length, cur = -1;
+  function fit(){
+    var s = Math.min(innerWidth/1920, innerHeight/1080);
+    stage.style.transform = 'translate(' + (innerWidth-1920*s)/2 + 'px,' + (innerHeight-1080*s)/2 + 'px) scale(' + s + ')';
+  }
+  function go(i){
+    i = Math.max(0, Math.min(n-1, i));
+    if (i === cur) return;
+    var prev = slides[cur];
+    if (prev){
+      prev.classList.remove('on'); prev.classList.add('off');
+      setTimeout(function(){ prev.classList.remove('off'); }, 450);
+    }
+    var el = slides[i];
+    el.classList.remove('off'); el.classList.remove('on');
+    void el.offsetWidth;
+    el.classList.add('on');
+    cur = i;
+    document.getElementById('count').textContent = (i+1) + ' / ' + n;
+    document.getElementById('bar').style.width = ((i+1)/n*100) + '%';
+    document.getElementById('notes').textContent = notes[i] || '（這頁沒有講稿）';
+    history.replaceState(null, '', '#' + (i+1));
+  }
+  function fs(){
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+    else document.exitFullscreen && document.exitFullscreen();
+  }
+  addEventListener('keydown', function(e){
+    var k = e.key;
+    if (k === 'ArrowRight' || k === 'PageDown' || k === ' ' || k === 'Enter') { e.preventDefault(); go(cur+1); }
+    else if (k === 'ArrowLeft' || k === 'PageUp' || k === 'Backspace') { e.preventDefault(); go(cur-1); }
+    else if (k === 'Home') go(0);
+    else if (k === 'End') go(n-1);
+    else if (k === 'f' || k === 'F') fs();
+    else if (k === 'n' || k === 'N') document.body.classList.toggle('shownotes');
+    else if (k === 'r' || k === 'R') { var c = cur; cur = -1; go(c); }
+  });
+  document.getElementById('prev').onclick = function(e){ e.stopPropagation(); go(cur-1); };
+  document.getElementById('next').onclick = function(e){ e.stopPropagation(); go(cur+1); };
+  document.getElementById('fs').onclick = function(e){ e.stopPropagation(); fs(); };
+  stage.addEventListener('click', function(e){
+    if (e.target.closest('a')) return;
+    var r = stage.getBoundingClientRect();
+    if (e.clientX < r.left + r.width*0.3) go(cur-1); else go(cur+1);
+  });
+  var tx = null;
+  addEventListener('touchstart', function(e){ tx = e.touches[0].clientX; }, {passive:true});
+  addEventListener('touchend', function(e){
+    if (tx === null) return;
+    var dx = e.changedTouches[0].clientX - tx; tx = null;
+    if (Math.abs(dx) > 40) go(cur + (dx < 0 ? 1 : -1));
+  });
+  var t;
+  function wake(){ document.body.classList.remove('idle'); clearTimeout(t); t = setTimeout(function(){ document.body.classList.add('idle'); }, 2500); }
+  addEventListener('mousemove', wake); wake();
+  addEventListener('resize', fit); fit();
+  var start = parseInt((location.hash || '#1').slice(1), 10);
+  go(isNaN(start) ? 0 : start-1);
+})();
+</script>
+</body>
+</html>
