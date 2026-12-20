@@ -7,8 +7,7 @@
  * 失敗處理：B、C、D 的 Task 失敗就丟錯，交給 A 原本的重試與「暫時無法提供」；E 叫不到一律回 BLOCK（fail closed）。
  */
 const crypto = require("crypto");
-const { Role } = require("@a2a-js/sdk");
-const Cl = require("@a2a-js/sdk/client");
+const Sdk = require("./sdk.js");
 const Cards = require("./cards.js");
 const Runtime = require("./runtime.js");
 const Server = require("./server.js");
@@ -49,8 +48,11 @@ let factory = null;
 const clients = new Map();
 function clientFor(id) {
   if (!clients.has(id)) {
-    factory = factory || new Cl.ClientFactory({ transports: [new Cl.JsonRpcTransportFactory({ fetchImpl: localFetch })] });
-    const ready = factory.createFromAgentCard(Cards.cardFor(id));
+    const ready = Sdk.load().then(function (sdk) {
+      const Cl = sdk.client;
+      factory = factory || new Cl.ClientFactory({ transports: [new Cl.JsonRpcTransportFactory({ fetchImpl: localFetch })] });
+      return factory.createFromAgentCard(Cards.cardFor(id));
+    });
     ready.catch(function () {
       clients.delete(id);
     });
@@ -86,7 +88,7 @@ async function send(id, skill, input, services, on) {
       messageId: crypto.randomUUID(),
       contextId: "",
       taskId: "",
-      role: Role.ROLE_USER,
+      role: (await Sdk.load()).core.Role.ROLE_USER,
       parts: [{ content: { $case: "data", value: { skill: skill, input: input } }, metadata: {}, filename: "", mediaType: "application/json" }],
       metadata: token ? { runtime: token } : {},
       extensions: [],
