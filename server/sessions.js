@@ -60,7 +60,16 @@ function keep(plan) {
 
 /** 同一份規劃、同一所學校、同一個條件和同樣的筆記，找到的路才算同一組。 */
 function crewKey(plan, program, wish) {
-  return [plan.revision, program, wish, (plan.notes || []).join("|")].join("|");
+  // 補答家庭年收入／畢業月薪不會改版本號，但會改利息補助和還款，所以也放進來
+  const f = (plan.profile && plan.profile.finance) || {};
+  return [
+    plan.revision,
+    program,
+    wish,
+    (plan.notes || []).join("|"),
+    f.family_income_band || "",
+    f.expected_monthly_income_twd == null ? "" : f.expected_monthly_income_twd,
+  ].join("|");
 }
 
 module.exports = { MAX_PLANS, STATE_AGENT, crewKey, data, keep, model, plans, publicPlan, sweep, usage };

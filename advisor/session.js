@@ -23,6 +23,14 @@ export function createSession({
   tellPlan,
 }) {
   // ---------- 送出：先立刻有反應；伺服器算完，四隻動物依序交棒，再揭曉結果 ----------
+  // 跟貸款提示（plan.js loanPrompt）同一套規則
+  var LOAN_LINE = {
+    "<=114萬": "家庭年收入 114 萬以下，可以申請教育部留學貸款，寬限期的利息政府全額補助",
+    "114-120萬": "家庭年收入超過 114 萬到 120 萬，可以申請教育部留學貸款，寬限期的利息政府補助一半",
+    "120-200萬": "家庭年收入超過 120 萬到 200 萬，可以申請教育部留學貸款，但寬限期的利息要自己付",
+    ">200萬": "家庭年收入超過 200 萬，通常不符合教育部留學貸款的資格（本人與兄弟姊妹共兩人以上同時出國留學例外），貸款要另外找一般銀行",
+    unknown: "收入先略過，貸款先照沒有利息補助算",
+  };
   async function turn(input, onText) {
     if (app.busy || !app.planId) return;
     app.busy = true;
@@ -409,6 +417,19 @@ export function createSession({
       if (said.length) speak("學校分好了：" + said.join("、") + "。按「換一所學校」可以照分級挑", { quick: true });
     }
     var key = [app.result.revision, app.focus, app.wish].join("|");
+    // 剛答完貸款兩題：版本號不會變，不能當成「沒有變化」只放快速回答
+    if (app.loanAnswer) {
+      var band = app.loanAnswer;
+      app.loanAnswer = null;
+      app.told.key = key;
+      app.crews = {}; // 大家找的做法是照版本號存的；收入改了版本號不變，要清掉才會用新的利息補助重算
+      speak(
+        (LOAN_LINE[band] || LOAN_LINE.unknown) + "。我照這個把每個做法的還款重算一次，能不能核貸還是由銀行決定",
+        { quick: true, move: "nod" }
+      );
+      tellPlan({ quiet: true });
+      return;
+    }
     if (app.told.key === key) {
       nextChips();
       return;
