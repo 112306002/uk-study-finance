@@ -6,7 +6,30 @@ body:not(.chatting) .yard, body:not(.chatting) .composer, body:not(.chatting) .c
 
 /* 小柴的院子 */
 .yard { grid-area: yard; position: relative; display: flex; justify-content: center; align-items: flex-end; padding: 0 2px 6px; }
-.yard .pet { width: 190px; height: 190px; margin: -18px -24px 0; cursor: grab; touch-action: pan-y; transition: width var(--panel) var(--front), height var(--panel) var(--front); } .yard .pet-cushion { left: 12%; right: 12%; bottom: 5%; height: 44%; background: var(--cream-2); }
+.yard .pet { width: 148px; height: 148px; margin: -18px -18px 0; cursor: grab; touch-action: pan-y; transition: width var(--panel) var(--front), height var(--panel) var(--front); }
+.yard .pet-cushion {
+  left: 19%; right: 19%; bottom: 10%; height: 10%;
+  background: radial-gradient(ellipse, #ad692e45, transparent 71%);
+}
+.yard .pet > canvas { display: none; }
+@media (min-width: 900px) {
+  .yard .pet > canvas {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .yard .pet:not(:has(> canvas))::before {
+    content: "";
+    position: absolute;
+    inset: -6% -3% 0;
+    background: url("./yard.svg") center / contain no-repeat;
+    pointer-events: none;
+  }
+  .yard .pet-cushion { left: 15%; right: 15%; bottom: 11%; }
+}
 .dock { position: static; display: contents; padding: 0; border: 0; background: none; box-shadow: none; }
 .mate { appearance: none; position: relative; z-index: 1; display: grid; justify-items: center; gap: 2px; width: 60px; padding: 4px 0; border: 0; border-radius: 16px; background: none; font: inherit; font-size: 12px; font-weight: 700; color: var(--ink-2); cursor: pointer; transition: transform var(--quick) var(--soft); }
 .mate .critter-face { width: 54px; height: 54px; transition: transform var(--quick) var(--soft); } .mate .critter-face.has-3d { background-image: none; } .mate .critter-face canvas { width: 100% !important; height: 100% !important; display: block; }
