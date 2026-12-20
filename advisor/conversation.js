@@ -1,5 +1,5 @@
 import { ensurePlan, post } from "./api.js";
-import { $, button, el, fieldName } from "./base.js";
+import { $, button, el } from "./base.js";
 import { allDates, chosen, funds, plainly, target } from "./budget.js";
 import { createIntake } from "./intake.js";
 import { chips, grow, lastSaid, mine, put, speak, toChat, touched } from "./messages.js";
@@ -23,7 +23,7 @@ export function createConversation({
   tellPlan,
   turn,
 }) {
-  const { ASK, askNow, missing, awaitingFunds, whileConfirming } = createIntake({ take, grants });
+  const { ASK, askNow, missing, awaitingFunds, whileConfirming, startLine } = createIntake({ take, grants });
 
   /** 學生打字送出。 */
   async function hear(text) {
@@ -112,14 +112,7 @@ export function createConversation({
       }
       if (!k.length && !lead) lead = "我還不太確定你的意思";
       if (askNow(lead, { mood: mood })) return;
-      speak(
-        lead +
-          (app.draft.guessed
-            ? "。依你的科系，先看" + app.draft.fields.map(fieldName).join("和") + "，之後想換再跟我說"
-            : "") +
-          "。我請貓頭鷹去翻學校資料",
-        { quick: true }
-      );
+      speak(startLine(lead), { quick: true });
       sendBackground();
       return;
     }
@@ -448,5 +441,5 @@ export function createConversation({
       });
     }
   }
-  return { ASK, askNow, greet, hear, judge, nextChips, sendBackground, sendFunds };
+  return { ASK, askNow, greet, hear, judge, nextChips, sendBackground, sendFunds, startLine };
 }

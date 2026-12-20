@@ -363,7 +363,7 @@ export function createSession({
           "換個方向",
           function () {
             app.draft.fields = [];
-            speak(ASK.fields.text, { quick: true });
+            speak(typeof ASK.fields.text === "function" ? ASK.fields.text() : ASK.fields.text, { quick: true });
             chips(ASK.fields.chips());
           },
         ],

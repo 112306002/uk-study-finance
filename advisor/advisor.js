@@ -60,6 +60,7 @@ const { addDocs } = createDocuments({
   askNow: (...args) => askNow(...args),
   nextChips: (...args) => nextChips(...args),
   sendBackground: (...args) => sendBackground(...args),
+  startLine: (...args) => startLine(...args),
   turn: (...args) => turn(...args),
 });
 const { drop, fromServer, grants, introduce, pickSchool, tellChanges, tellMoved, tellPlan } = createResults({
@@ -72,7 +73,7 @@ const { drop, fromServer, grants, introduce, pickSchool, tellChanges, tellMoved,
   nextChips: (...args) => nextChips(...args),
   sendFunds: (...args) => sendFunds(...args),
 });
-const { ASK, askNow, greet, hear, judge, nextChips, sendBackground, sendFunds } = createConversation({
+const { ASK, askNow, greet, hear, judge, nextChips, sendBackground, sendFunds, startLine } = createConversation({
   openMoney,
   openSchools,
   openPaper,

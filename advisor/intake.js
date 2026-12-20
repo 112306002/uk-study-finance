@@ -1,4 +1,4 @@
-import { $, pickFile, today } from "./base.js";
+import { $, fieldName, pickFile, today } from "./base.js";
 import { FIELDS } from "./config.js";
 import { chips, lastSaid, mine, speak } from "./messages.js";
 import { act } from "./stage.js";
@@ -81,17 +81,38 @@ export function createIntake({ take, grants }) {
         });
       },
     },
+    // 碩士想念的方向一定問：科系推得出來的放第一個，學生點一下就好，不替他決定
     fields: {
-      text: "想往哪個方向念？",
+      text: function () {
+        var g = guessFields();
+        return g.length
+          ? "想往哪個方向念？依你的科系，我會推薦" + g.map(fieldName).join("、") + "，也可以選別的"
+          : "想往哪個方向念？";
+      },
       chips: function () {
-        return FIELDS.map(function (f) {
-          return [
-            f[0],
-            function (t) {
-              answer(t, { fields: [f[1]] });
-            },
-          ];
-        });
+        var g = guessFields(),
+          first = g.length
+            ? [
+                [
+                  g.length > 1 ? "照科系推薦（" + g.map(fieldName).join("、") + "）" : fieldName(g[0]) + "（依你的科系）",
+                  function (t) {
+                    answer(t, { fields: g });
+                  },
+                ],
+              ]
+            : [];
+        return first.concat(
+          FIELDS.filter(function (f) {
+            return !(g.length === 1 && g[0] === f[1]);
+          }).map(function (f) {
+            return [
+              f[0],
+              function (t) {
+                answer(t, { fields: [f[1]] });
+              },
+            ];
+          })
+        );
       },
     },
     self: {
@@ -184,13 +205,7 @@ export function createIntake({ take, grants }) {
       if (!d.department) return "department";
       if (!grade) return "grade";
       if (d.grade_percent === undefined && !d.gpa_scale) return "scale";
-      if (!(d.fields || []).length) {
-        var guess = window.Departments.fieldsFor(window.Departments.tagsOf(d.department));
-        if (guess.length) {
-          d.fields = guess;
-          d.guessed = true;
-        } else return "fields";
-      }
+      if (!(d.fields || []).length) return "fields";
       return null;
     }
     if (d.own_wan === undefined && d.saving_wan === undefined) return "self";
@@ -198,6 +213,34 @@ export function createIntake({ take, grants }) {
     if (d.saving_wan === undefined) return "saving";
     if (d.support_wan === undefined) return "support";
     return null;
+  }
+  /** 依大學科系推薦的碩士方向（只當第一個選項，不直接替學生決定）。 */
+  function guessFields() {
+    return window.Departments.fieldsFor(window.Departments.tagsOf(app.draft.department));
+  }
+  /** 開始找學校前念給學生聽的條件，例如「國立政治大學資訊管理學系、平均 84、想念資料科學」。 */
+  function brief() {
+    var d = app.draft;
+    return [
+      [d.university, d.department].filter(Boolean).join(""),
+      d.grade_percent !== undefined
+        ? "平均 " + d.grade_percent
+        : d.gpa !== undefined
+          ? "GPA " + d.gpa + (d.gpa_scale ? "／" + d.gpa_scale : "")
+          : null,
+      (d.fields || []).length ? "想念" + d.fields.map(fieldName).join("、") : null,
+    ]
+      .filter(Boolean)
+      .join("、");
+  }
+  /** 開始找學校的那句話：先說會用哪些條件，學生覺得不對可以馬上改。 */
+  function startLine(lead) {
+    var b = brief();
+    return (
+      (lead ? lead + "。" : "") +
+      (b ? "我會用「" + b + "」找學校，不對的話直接跟我說。" : "") +
+      "我請貓頭鷹去翻學校資料"
+    );
   }
   function askNow(lead, opts) {
     app.asking = missing();
@@ -242,7 +285,7 @@ export function createIntake({ take, grants }) {
     $("agree").hidden = false;
     $("agree-text").textContent = q.money ? "回答金額即表示同意用來試算" : "傳送即表示同意";
     speak(
-      (lead ? lead + "。" : "") + q.text,
+      (lead ? lead + "。" : "") + (typeof q.text === "function" ? q.text() : q.text),
       Object.assign(
         {
           quick: true,
@@ -298,5 +341,5 @@ export function createIntake({ take, grants }) {
     return true;
   }
 
-  return { ASK, askNow, missing, awaitingFunds, whileConfirming };
+  return { ASK, askNow, missing, awaitingFunds, whileConfirming, startLine };
 }

@@ -6,7 +6,7 @@ import { closeSheet, openSheet } from "./sheet.js";
 import { act, pet } from "./stage.js";
 import { app } from "./state.js";
 
-export function createDocuments({ askNow, nextChips, sendBackground, turn }) {
+export function createDocuments({ askNow, nextChips, sendBackground, startLine, turn }) {
   // ---------- 文件：讀取 → 確認 → 採用 ----------
   function base64(blob) {
     return new Promise(function (ok, no) {
@@ -349,7 +349,7 @@ export function createDocuments({ askNow, nextChips, sendBackground, turn }) {
     }
     if (askNow(app.docs.length ? "收好了" : "")) return;
     if (!app.docs.length) return;
-    speak("資料齊了，我請貓頭鷹去翻學校資料", { quick: true });
+    speak(startLine ? startLine("資料齊了") : "資料齊了，我請貓頭鷹去翻學校資料", { quick: true });
     sendBackground();
   }
   return { addDocs };
