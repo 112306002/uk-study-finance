@@ -1,3 +1,4 @@
+import { packet, accept, headers, serial } from "./cloud.js";
 import { post } from "./api.js";
 import { el, link, still, wait } from "./base.js";
 import { stepsOf } from "./budget.js";
@@ -37,12 +38,12 @@ function crewRun(c) {
   if (app.crews[key]) return app.crews[key];
   var run = (app.crews[key] = { steps: [], shown: 0, out: null, failed: false, paint: function () {} }),
     id = app.planId;
-  (async function () {
+  serial(id, async function () {
     try {
       var res = await fetch("/api/crew", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan_id: id, program_id: c.program_id, wish: app.wish }),
+        headers: headers(),
+        body: packet({ plan_id: id, program_id: c.program_id, wish: app.wish }),
       });
       if (!res.ok) throw new Error("crew " + res.status);
       var reader = res.body.getReader(),
@@ -58,7 +59,10 @@ function crewRun(c) {
         lines.filter(Boolean).forEach(function (l) {
           var x = JSON.parse(l);
           if (x.step) run.steps.push(x.step);
-          else if (x.done) got = x.done;
+          else if (x.done) {
+            accept({ plan_id: id }, x);
+            got = x.done;
+          }
         });
         if (part.done) break;
       }
@@ -69,7 +73,7 @@ function crewRun(c) {
       run.failed = true;
       delete app.crews[key];
     }
-  })();
+  });
   (async function () {
     // 一步一步顯示；一陣子沒有新步驟，就是小柴在比較和寫結論
     var quiet = 0;

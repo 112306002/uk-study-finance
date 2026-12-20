@@ -26,6 +26,7 @@ const SECURITY_HEADERS = {
 };
 
 function send(res, status, body, type) {
+  if (status === 200 && res.snapshot && typeof body === "object") body._state = res.snapshot();
   res.writeHead(
     status,
     Object.assign(

@@ -1,12 +1,17 @@
+import { packet, accept, cloud, serial, headers } from "./cloud.js";
 import { $, wait } from "./base.js";
 import { app } from "./state.js";
 import { here } from "./storage.js";
 
 async function post(path, body) {
+  if (cloud && path === "/api/progress") return {};
+  return serial(body?.plan_id, () => request(path, body));
+}
+async function request(path, body) {
   var res = await fetch(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body || {}),
+    headers: headers(),
+    body: packet(body),
   });
   var json = await res.json().catch(function () {
     return {};
@@ -16,6 +21,7 @@ async function post(path, body) {
     e.status = res.status;
     throw e;
   }
+  accept(body, json);
   return json;
 }
 
