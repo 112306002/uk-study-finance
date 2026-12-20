@@ -25,7 +25,7 @@ const { ask, openFilters, openFunds, openPrivacy, quickbar } = createProfile({
   adjust: (...args) => adjust(...args),
   turn: (...args) => turn(...args),
 });
-const { grantLine, openLetter, openMoney, openSchool, openSchools, schoolButton, schoolRow } = createSchools({
+const { grantLine, openLetter, openMoney, openSchool, openSchools, openSwitch, schoolButton, schoolRow } = createSchools({
   openFunds,
   quickbar,
   again: (...args) => again(...args),
@@ -42,10 +42,16 @@ const { openCare, openHelp, openPay, openPeople } = createDetails({
   turn: (...args) => turn(...args),
 });
 const { openPaper } = createPaper({ showResult: (...args) => showResult(...args) });
+/** 結果頁的「換一所算」和快速回答的「換一所學校」都開同一個清單，點了直接換。 */
+const switchSchool = () =>
+  openSwitch(function (c) {
+    pickSchool(c);
+  });
 const { crewBox, stepsView } = createPlan({
   openFunds,
   openHelp,
   openPaper,
+  switchSchool,
   drop: (...args) => drop(...args),
   tellPlan: (...args) => tellPlan(...args),
   nextChips: (...args) => nextChips(...args),
@@ -74,6 +80,7 @@ const { ASK, askNow, greet, hear, judge, nextChips, sendBackground, sendFunds } 
   drop,
   grants,
   pickSchool,
+  switchSchool,
   tellPlan,
   keepIt: (...args) => keepIt(...args),
   resume: (...args) => resume(...args),

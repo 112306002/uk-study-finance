@@ -490,5 +490,53 @@ export function createSchools({ again, openFunds, quickbar, showResult, turn }) 
     });
     if (list.length) put(row);
   }
-  return { grantLine, openLetter, openMoney, openSchool, openSchools, schoolButton, schoolRow };
+  /**
+   * 結果頁的「換一所算」：列出能算錢的課程（已錄取、保底、適中、夢幻、待確認），點一下就換成那一所。
+   * 不能算的（學費未公布、要先修語言課程、未列入）不放這裡，在完整的選校清單看。
+   */
+  function openSwitch(onPick) {
+    var r = app.result.r,
+      now = target(),
+      ORDER = ["offer", "safety", "match", "reach", "pending"],
+      rank = function (c) {
+        var t = admitted(c) ? "offer" : c.tier;
+        return ORDER.indexOf(t) === -1 ? ORDER.length : ORDER.indexOf(t);
+      },
+      list = r.candidates
+        .filter(function (c) {
+          return money(c).total && !c.language_class;
+        })
+        .sort(function (a, b) {
+          return rank(a) - rank(b) || money(a).total - money(b).total;
+        });
+    openSheet("owl", "換一所算", function (box) {
+      box.appendChild(el("p", "tip", "點一下，資金計畫就換成那一所。金額是一年總共要準備的錢"));
+      var g = el("div", "switch-list");
+      list.forEach(function (c) {
+        var here = now && c.program_id === now.program_id,
+          b = button("row switch-row", "", function () {
+            closeSheet(true);
+            if (!here) onPick(c);
+          }),
+          s = el("span", "who-school", c.school_name_zh),
+          sub = el("small");
+        sub.appendChild(el("span", "tier " + label(c)[0], label(c)[1]));
+        sub.appendChild(document.createTextNode(" " + title(c.program_name_zh)));
+        s.appendChild(sub);
+        b.appendChild(s);
+        var k = el("span", "cost", wan(money(c).total));
+        if (here) {
+          b.setAttribute("aria-current", "true");
+          k.appendChild(el("small", "now", "目前這所"));
+        }
+        b.appendChild(k);
+        g.appendChild(b);
+      });
+      box.appendChild(g);
+      if (list.length < r.candidates.length + (r.presessional || []).length + (r.excluded || []).length)
+        box.appendChild(button("plain", "看完整選校清單（含不能試算與未列入的）", openSchools));
+    });
+  }
+
+  return { grantLine, openLetter, openMoney, openSchool, openSchools, openSwitch, schoolButton, schoolRow };
 }

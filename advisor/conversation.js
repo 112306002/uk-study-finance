@@ -19,6 +19,7 @@ export function createConversation({
   pickSchool,
   resume,
   start,
+  switchSchool,
   tellPlan,
   turn,
 }) {
@@ -419,7 +420,7 @@ export function createConversation({
           grants();
         },
       ],
-      ["換一所學校", openSchools]
+      ["換一所學校", switchSchool || openSchools]
     );
     if (!app.saved) l.push(["儲存計畫", keepIt]);
     chips(l);
