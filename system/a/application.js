@@ -1,12 +1,10 @@
 "use strict";
 
-const BAgent = require("../b/agent.js");
 const BEngine = require("../b/engine.js");
 const CAgent = require("../c/agent.js");
 const Contract = require("../contract.js");
-const DAgent = require("../d/agent.js");
 const Doc = require("./document.js");
-const EAgent = require("../e/agent.js");
+const Agents = require("../a2a/client.js"); // B、C、D 寫字和 E 審查都走 A2A
 const Extract = require("./extract.js");
 const crypto = require("crypto");
 const { continueProfile, publicReview, runPipeline } = require("./pipeline.js");
@@ -363,7 +361,7 @@ async function writeNotes(plan, deps) {
     copy = function (x) {
       return JSON.parse(JSON.stringify(x));
     };
-  const picks = report.picks.map(function (id) {
+  const drafts = report.picks.map(function (id) {
     return copy(
       report.candidates.find(function (x) {
         return x.program_id === id;
@@ -373,15 +371,16 @@ async function writeNotes(plan, deps) {
   const draft = Object.assign({}, report),
     income = (plan.profile.finance || {}).expected_monthly_income_twd;
   const out = await Promise.all([
-    BAgent.writeReasons(picks, model, picks),
-    c ? CAgent.explain(c.payload, model, null) : null,
-    d ? DAgent.explain(d.payload, model, null) : null,
+    Agents.writeReasons(drafts, model),
+    c ? Agents.explain("C", c.payload, model, null) : null,
+    d ? Agents.explain("D", d.payload, model, null) : null,
     writeNarrative(Object.assign({}, plan, { quick: false, fixed_text: false, trace: [] }), deps, draft),
   ]);
   if (deps.alive && !deps.alive()) return null; // 寫到一半按了刪除：不再把資料送出去
+  const picks = out[0]; // B 寫好理由的那幾所（A2A 回傳的版本）
   const finance = out[1] ? CAgent.withRequired(out[1].text, c.payload, income) : null,
     products = out[2] ? out[2].text : null;
-  const review = await EAgent.review(
+  const review = await Agents.review(
     {
       consent: plan.profile.consent,
       status: plan.profile.status,

@@ -25,6 +25,8 @@ function emptyPlan() {
     carry: null,
     told: {},
     introduced: false,
+    loanBand: null,
+    loanAnswer: null, // 剛答完貸款兩題：等新結果回來，先說貸款資格和利息補助，再重算做法
     regrade: false, // 算完錢之後才補百分制平均，等新結果回來要說分好了幾所
     cardNode: null,
     speaking: Promise.resolve(),

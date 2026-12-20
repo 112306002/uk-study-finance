@@ -10,6 +10,7 @@
 "use strict";
 
 const P = require("../../modules/c/pipeline.js");
+const Mcp = require("../mcp/client.js");
 const Base = require("../../agents/base.js");
 const Contract = require("../contract.js");
 
@@ -136,7 +137,12 @@ function withRequired(text, payload, income) {
 }
 
 async function run(projection, ctx) {
-  const official = P.runC(buildRequest(projection, ctx, true));
+  // 計算工具一律透過 MCP（fin-calc Server）呼叫；7 步順序仍由程式固定
+  const fin = ctx.tools || Mcp.toolbox("fin-calc", "C");
+  const viaMcp = function (name, args) {
+    return fin.call(name, args);
+  };
+  const official = await P.runCAsync(buildRequest(projection, ctx, true), {}, viaMcp);
   if (official.state !== "completed") {
     return Contract.envelope({
       plan_id: ctx.plan_id, revision: ctx.revision, agent: "C",
@@ -146,7 +152,7 @@ async function run(projection, ctx) {
     });
   }
   const env = official.envelope;
-  const reference = P.runC(buildRequest(projection, ctx, false));
+  const reference = await P.runCAsync(buildRequest(projection, ctx, false), {}, viaMcp);
   const refSchools = reference.state === "completed" ? reference.envelope.payload.schools : [];
   env.payload.schools.forEach(function (s) {
     const ins = (ctx.insurance || {})[s.school_id];

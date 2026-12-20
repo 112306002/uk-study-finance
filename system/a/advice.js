@@ -5,7 +5,7 @@ const Language = require("../../shared/presession.js");
 const Departure = require("../../shared/departure.js");
 const { grantFacts } = require("./grant-facts.js");
 const { schoolsIn, recentSchools } = require("../../advisor/school-questions.js");
-const EAgent = require("../e/agent.js");
+const Agents = require("../a2a/client.js"); // E 審查走 A2A
 const Tools = require("../../advisor/tools.js");
 const { checkText, tidy } = require("./proposal-checks.js");
 const {
@@ -529,7 +529,7 @@ async function advise(plan, opts, deps) {
       const problems = checkText(text, same, facts, ctx, question).concat(answerProblems(text, data, list, ask));
       const review = problems.length
         ? null
-        : await EAgent.review(
+        : await Agents.review(
             {
               consent: plan.profile.consent,
               status: plan.profile.status,

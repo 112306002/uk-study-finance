@@ -184,6 +184,9 @@ export function createProfile({ adjust, openSchools, turn }) {
       send = function (t, value) {
         mine(t);
         act("nod");
+        // 兩題都答完（或略過）伺服器才會重算、回新結果；收入級距記著，結果回來時才說得出補助
+        if (f.path === "finance.family_income_band") app.loanBand = value;
+        app.loanAnswer = app.loanBand || "unknown";
         turn({ type: "choice", path: f.path, value: value });
       };
     app.asking = null;

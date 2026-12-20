@@ -3,12 +3,17 @@
   "private": true,
   "description": "台灣學生赴英碩士的成本與資金試算網站模擬。靜態檔，沒有建置步驟。",
   "scripts": {
-    "test": "node test-c-module.js && node tests/acceptance.js && node tests/a-city.js && node tests/a-consent.js && node tests/a-decision.js && node tests/a-end-to-end.js && node tests/a-integration.js && node tests/a-revision.js && node tests/a-workflow.js && node tests/hw2-system.js && node tests/hw2-security.js && node tests/hw2-flow.js && node tests/hw2-features.js && node tests/hw2-personas.js && node tests/module-boundaries.js && node tests/cloud.js && node tests/agency-six.js",
+    "test": "node test-c-module.js && node tests/acceptance.js && node tests/a-city.js && node tests/a-consent.js && node tests/a-decision.js && node tests/a-end-to-end.js && node tests/a-integration.js && node tests/a-revision.js && node tests/a-workflow.js && node tests/hw2-system.js && node tests/hw2-security.js && node tests/hw2-flow.js && node tests/hw2-features.js && node tests/hw2-personas.js && node tests/module-boundaries.js && node tests/cloud.js && node tests/agency-six.js && node tests/protocols.js",
     "start": "node --env-file-if-exists=.env.local server/index.js",
     "dev": "node --watch-path=./server --watch-path=./system --watch-path=./data --watch-path=./agents --watch-path=./modules --watch-path=./shared --env-file-if-exists=.env.local server/index.js"
   },
   "dependencies": {
+    "@a2a-js/sdk": "^1.3.0",
     "@anthropic-ai/sdk": "^1.22.0",
-    "@vercel/blob": "^3.0.0"
+    "@langchain/core": "^1.5.6",
+    "@langchain/langgraph": "^1.8.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@vercel/blob": "^3.0.0",
+    "zod": "^4.6.7"
   }
 }

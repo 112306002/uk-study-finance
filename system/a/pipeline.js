@@ -1,12 +1,20 @@
 "use strict";
 
-const BAgent = require("../b/agent.js");
+/**
+ * A（小柴）的協作流程：用 LangGraph 的 StateGraph 編排，B、C、D、E 都透過 A2A 叫（system/a2a/），
+ * 各 Agent 再透過 MCP 用自己的工具（system/mcp/）。
+ *
+ *   select_schools(B) → costing(C、D 同時跑) → collect(等 B 的理由) → aggregate → review(E)
+ *   review 之後：PASS 等 → present；REVISE → revise(C、D 依意見重寫) → aggregate；
+ *               BLOCK 而且只是 AI 寫的字有問題 → fix_text(改固定寫法) → aggregate；其他 BLOCK → present（不呈現）
+ */
+const { StateGraph, Annotation, START, END } = require("@langchain/langgraph");
+const Agents = require("../a2a/client.js");
 const BEngine = require("../b/engine.js");
 const { writerFor, writeNarrative } = require("./narrative.js");
 const CAgent = require("../c/agent.js");
 const Contract = require("../contract.js");
 const DAgent = require("../d/agent.js");
-const EAgent = require("../e/agent.js");
 const Extract = require("./extract.js");
 const { STUCK_EXAMPLES, askNext, summaryOfProfile } = require("./profile.js");
 const { level2Granted, say, today, trace } = require("./session.js");
@@ -73,7 +81,7 @@ function addOfferDates(list, offers) {
 async function runB(plan, deps, background) {
   plan.state = "RUN_B";
   trace(plan, "dispatch", "B");
-  const env = await BAgent.run(Contract.projectFor(plan.profile, "B"), {
+  const env = await Agents.runB(Contract.projectFor(plan.profile, "B"), {
     plan_id: plan.plan_id,
     revision: plan.revision,
     data: withOffers(deps.data, plan.offers),
@@ -163,7 +171,7 @@ async function runC(plan, deps, issues, onWriting) {
   plan.state = "RUN_C";
   trace(plan, "dispatch", "C");
   const b = plan.results.B.payload;
-  const env = await CAgent.run(Contract.projectFor(plan.profile, "C"), {
+  const env = await Agents.runC(Contract.projectFor(plan.profile, "C"), {
     plan_id: plan.plan_id,
     revision: plan.revision,
     consent_level: plan.profile.consent.consent_level,
@@ -181,7 +189,7 @@ async function runC(plan, deps, issues, onWriting) {
 async function runD(plan, deps, issues, onWriting) {
   plan.state = "RUN_D";
   trace(plan, "dispatch", "D");
-  const env = await DAgent.run(Contract.projectFor(plan.profile, "D"), {
+  const env = await Agents.runD(Contract.projectFor(plan.profile, "D"), {
     plan_id: plan.plan_id,
     revision: plan.revision,
     cost_json: selectedCost(plan),
@@ -289,108 +297,118 @@ async function aggregate(plan, deps) {
   return report;
 }
 
-async function reviewLoop(plan, deps) {
-  plan.retries = 0;
-  plan.fixed_text = false;
-  for (;;) {
-    await aggregate(plan, deps);
-    plan.state = "REVIEW";
-    const r = plan.results;
-    const review = await EAgent.review(
-      {
-        consent: plan.profile.consent,
-        status: plan.profile.status,
-        expected_income: (plan.profile.finance || {}).expected_monthly_income_twd,
-        envelopes: { B: r.B, C: r.C, D: r.D },
-        texts: { A: plan.report.narrative, C: r.C && r.C.payload.explanation, D: r.D && r.D.payload.explanation },
-        used_model: plan.use_model,
-        today: deps.today || today(),
-      },
-      {
-        plan_id: plan.plan_id,
-        revision: plan.revision,
-        retry_count: plan.retries,
-        model: plan.fixed_text ? null : writerFor(plan, deps),
-        consent_refused: false,
-      }
-    ); // 固定寫法只需要規則比對
-    plan.review = review;
-    trace(
-      plan,
-      "review",
-      review.review_status +
-        " " +
-        review.issues
-          .map(function (i) {
-            return i.rule_id;
-          })
-          .join(",")
-    );
-    if (review.review_status !== "REVISE") {
-      if (review.review_status !== "BLOCK") break;
-      console.error(
-        "烏龜沒放行：" +
-          review.issues
-            .map(function (i) {
-              return i.rule_id + " " + i.description;
-            })
-            .join("；")
-      );
-      // 學校和金額都是程式算的；只是 AI 寫的字一直不合格的話，改用固定寫法再審一次，不讓學生白答一場
-      if (
-        plan.fixed_text ||
-        review.issues.some(function (i) {
-          return i.severity === "高" && !i.in_text;
-        })
-      )
-        break;
-      plan.fixed_text = true;
-      trace(plan, "fixed_text", null);
-      plan.retries = 0;
-      const income = (plan.profile.finance || {}).expected_monthly_income_twd;
-      if (r.C)
-        Object.assign(r.C.payload, {
-          explanation: CAgent.withRequired(CAgent.templateExplanation(r.C.payload), r.C.payload, income),
-          explanation_by: "規則模板（AI 說明沒通過審查）",
-        });
-      if (r.D)
-        Object.assign(r.D.payload, {
-          explanation: DAgent.templateExplanation(r.D.payload),
-          explanation_by: "規則模板（AI 說明沒通過審查）",
-        });
-      continue;
+/** E 審查（A2A）：叫不到一律 BLOCK。 */
+async function reviewNode(st) {
+  const plan = st.plan,
+    deps = st.deps;
+  plan.state = "REVIEW";
+  const r = plan.results;
+  const review = await Agents.review(
+    {
+      consent: plan.profile.consent,
+      status: plan.profile.status,
+      expected_income: (plan.profile.finance || {}).expected_monthly_income_twd,
+      envelopes: { B: r.B, C: r.C, D: r.D },
+      texts: { A: plan.report.narrative, C: r.C && r.C.payload.explanation, D: r.D && r.D.payload.explanation },
+      used_model: plan.use_model,
+      today: deps.today || today(),
+    },
+    {
+      plan_id: plan.plan_id,
+      revision: plan.revision,
+      retry_count: plan.retries,
+      model: plan.fixed_text ? null : writerFor(plan, deps),
+      consent_refused: false,
     }
-    plan.retries += 1;
-    const byAgent = {};
-    review.issues
-      .filter(function (i) {
-        return i.severity === "中";
-      })
-      .forEach(function (i) {
-        (byAgent[i.source_agent] = byAgent[i.source_agent] || []).push(i);
-      });
-    await runTogether(
-      plan,
-      deps,
-      [
-        byAgent.C && { agent: "C", run: runC, issues: byAgent.C },
-        byAgent.D && { agent: "D", run: runD, issues: byAgent.D },
-      ].filter(Boolean)
-    );
-    if (byAgent.A) plan.results.A_issues = byAgent.A;
-  }
-  return plan.review;
+  ); // 固定寫法只需要規則比對
+  plan.review = review;
+  trace(
+    plan,
+    "review",
+    review.review_status +
+      " " +
+      review.issues
+        .map(function (i) {
+          return i.rule_id;
+        })
+        .join(",")
+  );
+  if (review.review_status === "REVISE") return { verdict: review, next: "revise" };
+  if (review.review_status !== "BLOCK") return { verdict: review, next: "present" };
+  console.error(
+    "烏龜沒放行：" +
+      review.issues
+        .map(function (i) {
+          return i.rule_id + " " + i.description;
+        })
+        .join("；")
+  );
+  // 學校和金額都是程式算的；只是 AI 寫的字一直不合格的話，改用固定寫法再審一次，不讓學生白答一場
+  const fixable =
+    !plan.fixed_text &&
+    !review.issues.some(function (i) {
+      return i.severity === "高" && !i.in_text;
+    });
+  return { verdict: review, next: fixable ? "fix_text" : "present" };
 }
 
-async function runPipeline(plan, deps, agents) {
-  const list = agents || ["B", "C", "D", "E"];
-  const background = [];
-  plan.active = {};
-  if (list.indexOf("B") !== -1)
-    await withRetry(plan, "B", function () {
-      background.length = 0;
-      return runB(plan, deps, background);
+async function fixTextNode(st) {
+  const plan = st.plan,
+    r = plan.results;
+  plan.fixed_text = true;
+  trace(plan, "fixed_text", null);
+  plan.retries = 0;
+  const income = (plan.profile.finance || {}).expected_monthly_income_twd;
+  if (r.C)
+    Object.assign(r.C.payload, {
+      explanation: CAgent.withRequired(CAgent.templateExplanation(r.C.payload), r.C.payload, income),
+      explanation_by: "規則模板（AI 說明沒通過審查）",
     });
+  if (r.D)
+    Object.assign(r.D.payload, {
+      explanation: DAgent.templateExplanation(r.D.payload),
+      explanation_by: "規則模板（AI 說明沒通過審查）",
+    });
+  return {};
+}
+
+/** REVISE：中度意見交回寫的人（C、D 透過 A2A 帶著意見重寫），小柴的意見留給下一次總結。 */
+async function reviseNode(st) {
+  const plan = st.plan;
+  plan.retries += 1;
+  const byAgent = {};
+  st.verdict.issues
+    .filter(function (i) {
+      return i.severity === "中";
+    })
+    .forEach(function (i) {
+      (byAgent[i.source_agent] = byAgent[i.source_agent] || []).push(i);
+    });
+  await runTogether(
+    plan,
+    st.deps,
+    [
+      byAgent.C && { agent: "C", run: runC, issues: byAgent.C },
+      byAgent.D && { agent: "D", run: runD, issues: byAgent.D },
+    ].filter(Boolean)
+  );
+  if (byAgent.A) plan.results.A_issues = byAgent.A;
+  return {};
+}
+
+async function selectSchoolsNode(st) {
+  const plan = st.plan;
+  if (st.list.indexOf("B") !== -1)
+    await withRetry(plan, "B", function () {
+      st.background.length = 0;
+      return runB(plan, st.deps, st.background);
+    });
+  return {};
+}
+
+async function costingNode(st) {
+  const plan = st.plan,
+    list = st.list;
   const level2 = plan.profile.consent.consent_level >= 2;
   const needC = list.indexOf("C") !== -1 || list.indexOf("B") !== -1;
   const jobs = [];
@@ -401,18 +419,78 @@ async function runPipeline(plan, deps, agents) {
     delete plan.results.D;
   }
   // 每個人的數字都到齊了，小柴的總結就同時開始寫
-  await runTogether(plan, deps, jobs, function () {
-    plan.early_narrative = writeNarrative(plan, deps, buildReport(plan));
+  await runTogether(plan, st.deps, jobs, function () {
+    plan.early_narrative = writeNarrative(plan, st.deps, buildReport(plan));
     plan.early_narrative.catch(function () {});
   });
-  if (background.length) {
-    await Promise.all(background);
+  return {};
+}
+
+async function collectNode(st) {
+  const plan = st.plan;
+  if (st.background.length) {
+    await Promise.all(st.background);
     plan.results.B.ai_generated = plan.results.B.payload.candidates.some(function (c) {
       return c.reason_by === "model";
     });
   }
-  const review = await reviewLoop(plan, deps);
-  return present(plan, review);
+  plan.retries = 0;
+  plan.fixed_text = false;
+  return {};
+}
+
+async function aggregateNode(st) {
+  await aggregate(st.plan, st.deps);
+  return {};
+}
+
+async function presentNode(st) {
+  return { result: present(st.plan, st.verdict) };
+}
+
+const State = Annotation.Root({
+  plan: Annotation(),
+  deps: Annotation(),
+  list: Annotation(),
+  background: Annotation(),
+  verdict: Annotation(),
+  next: Annotation(),
+  result: Annotation(),
+});
+
+const graph = new StateGraph(State)
+  .addNode("select_schools", selectSchoolsNode)
+  .addNode("costing", costingNode)
+  .addNode("collect", collectNode)
+  .addNode("aggregate", aggregateNode)
+  .addNode("review", reviewNode)
+  .addNode("revise", reviseNode)
+  .addNode("fix_text", fixTextNode)
+  .addNode("present", presentNode)
+  .addEdge(START, "select_schools")
+  .addEdge("select_schools", "costing")
+  .addEdge("costing", "collect")
+  .addEdge("collect", "aggregate")
+  .addEdge("aggregate", "review")
+  .addConditionalEdges(
+    "review",
+    function (st) {
+      return st.next;
+    },
+    ["revise", "fix_text", "present"]
+  )
+  .addEdge("revise", "aggregate")
+  .addEdge("fix_text", "aggregate")
+  .addEdge("present", END)
+  .compile();
+
+async function runPipeline(plan, deps, agents) {
+  plan.active = {};
+  const out = await graph.invoke(
+    { plan: plan, deps: deps, list: agents || ["B", "C", "D", "E"], background: [] },
+    { recursionLimit: 50 }
+  );
+  return out.result;
 }
 
 function present(plan, review) {
@@ -559,6 +637,7 @@ module.exports = {
   continueProfile,
   picksOf,
   publicReview,
+  graph,
   runPipeline,
   selectedCost,
   shownPins,
