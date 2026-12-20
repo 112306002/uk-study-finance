@@ -6,9 +6,13 @@ import { app } from "./state.js";
 
 // 初次填答、補資料及確認金額都使用同一份問題定義。
 export function createIntake({ take, grants }) {
+  const HELLO = "先認識你一下：念哪間學校、什麼系？平均成績大概多少？一次說完就好";
   const ASK = {
     background: {
-      text: "先認識你一下：念哪間學校、什麼系？平均成績大概多少？一次說完就好",
+      // 能讀檔（有 AI）才提上傳；沒有 AI 時上傳按鈕本來就不會出現
+      text: function () {
+        return HELLO + (app.modelReady ? "，或直接上傳成績單" : "");
+      },
       chips: function () {
         return [
           ["上傳成績單", pickFile],
@@ -23,7 +27,7 @@ export function createIntake({ take, grants }) {
                   "手邊沒有檔案",
                   function (x) {
                     mine(x);
-                    speak("沒關係，用你的成績也能算。" + ASK.background.text);
+                    speak("沒關係，用你的成績也能算。" + HELLO);
                     chips(ASK.background.chips().slice(0, 1));
                   },
                 ],
