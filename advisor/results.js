@@ -15,12 +15,22 @@ import {
   title,
 } from "./budget.js";
 import { INTAKES } from "./config.js";
-import { put, speak } from "./messages.js";
+import { chips, mine, put, speak } from "./messages.js";
 import { act, team } from "./stage.js";
 import { app } from "./state.js";
 import { mix } from "./storage.js";
 
-export function createResults({ askNow, crewBox, judge, nextChips, openSchool, schoolRow, sendFunds, stepsView }) {
+export function createResults({
+  askNow,
+  crewBox,
+  judge,
+  nextChips,
+  openSchool,
+  openSwitch,
+  schoolRow,
+  sendFunds,
+  stepsView,
+}) {
   /** 伺服器記得的資料帶回對話（重新整理、從抽屜改過之後）。 */
   function fromServer() {
     var k = app.known || {},
@@ -107,11 +117,14 @@ export function createResults({ askNow, crewBox, judge, nextChips, openSchool, s
     var set = chosen().filter(function (y) {
         return money(y).total && !y.language_class;
       }),
-      n = fits(app.result.r).length || app.result.r.candidates.length;
+      n = fits(app.result.r).length || app.result.r.candidates.length,
+      fresh = false,
+      offer = null;
     if (!app.introduced) {
       app.introduced = true;
-      var offer = app.result.r.candidates.filter(admitted)[0],
-        totals = set.map(function (y) {
+      fresh = true;
+      offer = app.result.r.candidates.filter(admitted)[0];
+      var totals = set.map(function (y) {
           return money(y).total;
         });
       if (offer)
@@ -138,9 +151,60 @@ export function createResults({ askNow, crewBox, judge, nextChips, openSchool, s
         schoolRow(offer ? [offer] : set);
       });
     }
+    var go = function (lead) {
+      if (!askNow(lead || "") && funds() === null) sendFunds();
+    };
     app.speaking.then(function () {
-      if (!askNow("") && funds() === null) sendFunds();
+      // 第一次列出學校、還沒錄取也還沒問錢：先讓學生選要算哪一所，不替他決定
+      if (fresh && !offer && set.length > 1 && funds() === null) askPick(set, go);
+      else go();
     });
+  }
+  /** 想先算哪一所：列出的那幾所、看全部，或交給小柴先算第一所。選了就記成 app.focus，接著問錢。 */
+  function askPick(set, go) {
+    var named = function (y) {
+        var same = set.filter(function (z) {
+          return z.school_name_zh === y.school_name_zh;
+        }).length;
+        return same > 1 ? y.school_name_zh + "・" + title(y.program_name_zh) : y.school_name_zh;
+      },
+      take = function (y, t) {
+        app.focus = y.program_id;
+        if (t) mine(t);
+        chips([]);
+        go("好，先算" + y.school_name_zh);
+      };
+    speak("想先算哪一所？之後隨時可以換", { quick: true });
+    chips(
+      set
+        .map(function (y) {
+          return [
+            named(y),
+            function (t) {
+              take(y, t);
+            },
+          ];
+        })
+        .concat([
+          [
+            "看全部課程",
+            function () {
+              openSwitch(function (y) {
+                take(y, "改看" + y.school_name_zh);
+              });
+            },
+          ],
+          [
+            "都可以，先算第一所",
+            function (t) {
+              mine(t);
+              chips([]);
+              app.focus = set[0].program_id;
+              go("好，先算" + set[0].school_name_zh);
+            },
+          ],
+        ])
+    );
   }
   /** 計畫：一張會更新的卡片，加上五個 agent 找到的做法。 */
   function tellPlan(opts) {

@@ -1,5 +1,5 @@
 import { ensurePlan, post } from "./api.js";
-import { $, button, el, fieldName } from "./base.js";
+import { $, button, el } from "./base.js";
 import { allDates, chosen, funds, plainly, target } from "./budget.js";
 import { createIntake } from "./intake.js";
 import { chips, grow, lastSaid, mine, put, speak, toChat, touched } from "./messages.js";
@@ -23,7 +23,7 @@ export function createConversation({
   tellPlan,
   turn,
 }) {
-  const { ASK, askNow, missing, awaitingFunds, whileConfirming } = createIntake({ take, grants });
+  const { ASK, askNow, missing, awaitingFunds, whileConfirming, startLine } = createIntake({ take, grants });
 
   /** 學生打字送出。 */
   async function hear(text) {
@@ -91,7 +91,15 @@ export function createConversation({
     }
     if (out.early && Object.keys(out.early).length) app.early = Object.assign(app.early || {}, out.early);
     var f = out.facts || {},
-      had = app.result ? funds() : null,
+      // 正在問雅思、他打「還沒考」這類的話：先不篩，不再追問
+      noTest =
+        app.asking === "ielts" && f.ielts === undefined && /還沒|沒考|沒有|跳過|不知道|先不|未考/.test(text || ""),
+      // 正在問百分制平均、他說沒有：先用 GPA，不再追問
+      noPct =
+        app.asking === "pct" && f.grade_percent === undefined && /沒有|沒寫|不知道|跳過|先不|找不到|只有/.test(text || "");
+    if (noTest) f = Object.assign({}, f, { ielts_skip: true });
+    if (noPct) f = Object.assign({}, f, { pct_skip: true });
+    var had = app.result ? funds() : null,
       k = Object.keys(f),
       mood = out.mood === "calm" ? "idle" : out.mood === "think" ? "idle" : out.mood;
     k.forEach(function (x) {
@@ -104,7 +112,11 @@ export function createConversation({
       delete app.draft.gpa;
       delete app.draft.gpa_scale;
     }
-    var lead = out.reply || (k.length ? "記下來了" : "");
+    var lead = noTest
+      ? "好，先不篩雅思"
+      : noPct
+        ? "好，先用 GPA 找"
+        : out.reply || (k.length ? "記下來了" : "");
     if (!app.result) {
       if (out.question && text) {
         app.later.push(text);
@@ -112,14 +124,7 @@ export function createConversation({
       }
       if (!k.length && !lead) lead = "我還不太確定你的意思";
       if (askNow(lead, { mood: mood })) return;
-      speak(
-        lead +
-          (app.draft.guessed
-            ? "。依你的科系，先看" + app.draft.fields.map(fieldName).join("和") + "，之後想換再跟我說"
-            : "") +
-          "。我請貓頭鷹去翻學校資料",
-        { quick: true }
-      );
+      speak(startLine(lead), { quick: true });
       sendBackground();
       return;
     }
@@ -489,5 +494,5 @@ export function createConversation({
       });
     }
   }
-  return { ASK, askNow, greet, hear, judge, nextChips, sendBackground, sendFunds };
+  return { ASK, askNow, greet, hear, judge, nextChips, sendBackground, sendFunds, startLine };
 }

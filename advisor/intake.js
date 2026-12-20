@@ -1,4 +1,4 @@
-import { $, pickFile, today } from "./base.js";
+import { $, fieldName, pickFile, today } from "./base.js";
 import { FIELDS } from "./config.js";
 import { chips, lastSaid, mine, speak } from "./messages.js";
 import { act } from "./stage.js";
@@ -6,9 +6,13 @@ import { app } from "./state.js";
 
 // 初次填答、補資料及確認金額都使用同一份問題定義。
 export function createIntake({ take, grants }) {
+  const HELLO = "先認識你一下：念哪間學校、什麼系？平均成績大概多少？一次說完就好";
   const ASK = {
     background: {
-      text: "先認識你一下：念哪間學校、什麼系？平均成績大概多少？一次說完就好",
+      // 能讀檔（有 AI）才提上傳；沒有 AI 時上傳按鈕本來就不會出現
+      text: function () {
+        return HELLO + (app.modelReady ? "，或直接上傳成績單" : "");
+      },
       chips: function () {
         return [
           ["上傳成績單", pickFile],
@@ -23,7 +27,7 @@ export function createIntake({ take, grants }) {
                   "手邊沒有檔案",
                   function (x) {
                     mine(x);
-                    speak("沒關係，用你的成績也能算。" + ASK.background.text);
+                    speak("沒關係，用你的成績也能算。" + HELLO);
                     chips(ASK.background.chips().slice(0, 1));
                   },
                 ],
@@ -81,17 +85,86 @@ export function createIntake({ take, grants }) {
         });
       },
     },
-    fields: {
-      text: "想往哪個方向念？",
+    // 碩士想念的方向一定問：科系推得出來的放第一個，學生點一下就好，不替他決定
+    // 只有 GPA：先說清楚缺百分制平均會怎樣，學生才不會到結果頁才看到一整排「尚未分級」
+    pct: {
+      text: "多數英國學校是用百分制平均判斷門檻。你的成績單上有「歷年平均」或「學期平均」嗎？有的話告訴我，沒有也可以先用 GPA 找，只是會先列為「尚未分級」",
       chips: function () {
-        return FIELDS.map(function (f) {
-          return [
-            f[0],
+        return [80, 85, 90]
+          .map(function (n) {
+            return [
+              "大約 " + n + " 分",
+              function (t) {
+                answer(t, { grade_percent: n });
+              },
+            ];
+          })
+          .concat([
+            [
+              "沒有，先用 GPA",
+              function (t) {
+                answer(t, { pct_skip: true });
+              },
+            ],
+          ]);
+      },
+    },
+    fields: {
+      text: function () {
+        var g = guessFields();
+        return g.length
+          ? "想往哪個方向念？依你的科系，我會推薦" + g.map(fieldName).join("、") + "，也可以選別的"
+          : "想往哪個方向念？";
+      },
+      chips: function () {
+        var g = guessFields(),
+          first = g.length
+            ? [
+                [
+                  g.length > 1 ? "照科系推薦（" + g.map(fieldName).join("、") + "）" : fieldName(g[0]) + "（依你的科系）",
+                  function (t) {
+                    answer(t, { fields: g });
+                  },
+                ],
+              ]
+            : [];
+        return first.concat(
+          FIELDS.filter(function (f) {
+            return !(g.length === 1 && g[0] === f[1]);
+          }).map(function (f) {
+            return [
+              f[0],
+              function (t) {
+                answer(t, { fields: [f[1]] });
+              },
+            ];
+          })
+        );
+      },
+    },
+    // 雅思在找學校前問一次：有分數才能把門檻不夠的學校分開；還沒考就先不篩，之後在「規劃條件」補
+    ielts: {
+      text: "有雅思成績嗎？有的話我先把門檻不夠的學校分開；還沒考也沒關係",
+      chips: function () {
+        return [
+          [
+            "還沒考，先不篩",
             function (t) {
-              answer(t, { fields: [f[1]] });
+              answer(t, { ielts_skip: true });
             },
-          ];
-        });
+          ],
+        ]
+          .concat(
+            [6, 6.5, 7].map(function (n) {
+              return [
+                "雅思 " + n.toFixed(1),
+                function (t) {
+                  answer(t, { ielts: n });
+                },
+              ];
+            })
+          )
+          .concat([["上傳成績單", pickFile]]);
       },
     },
     self: {
@@ -184,13 +257,12 @@ export function createIntake({ take, grants }) {
       if (!d.department) return "department";
       if (!grade) return "grade";
       if (d.grade_percent === undefined && !d.gpa_scale) return "scale";
-      if (!(d.fields || []).length) {
-        var guess = window.Departments.fieldsFor(window.Departments.tagsOf(d.department));
-        if (guess.length) {
-          d.fields = guess;
-          d.guessed = true;
-        } else return "fields";
-      }
+      if (d.grade_percent === undefined && !d.pct_skip) return "pct";
+      if (!(d.fields || []).length) return "fields";
+      var langDoc = app.docs.some(function (x) {
+        return x.kind === "language";
+      });
+      if (d.ielts === undefined && !d.ielts_skip && !langDoc) return "ielts";
       return null;
     }
     if (d.own_wan === undefined && d.saving_wan === undefined) return "self";
@@ -198,6 +270,38 @@ export function createIntake({ take, grants }) {
     if (d.saving_wan === undefined) return "saving";
     if (d.support_wan === undefined) return "support";
     return null;
+  }
+  /** 依大學科系推薦的碩士方向（只當第一個選項，不直接替學生決定）。 */
+  function guessFields() {
+    return window.Departments.fieldsFor(window.Departments.tagsOf(app.draft.department));
+  }
+  /** 開始找學校前念給學生聽的條件，例如「國立政治大學資訊管理學系、平均 84、想念資料科學」。 */
+  function brief() {
+    var d = app.draft;
+    return [
+      // 中文「政大資管」直接接；英文「Western Governors University Computer Science」中間要空格
+      d.university && d.department && (/[A-Za-z]$/.test(d.university) || /^[A-Za-z]/.test(d.department))
+        ? d.university + " " + d.department
+        : [d.university, d.department].filter(Boolean).join(""),
+      d.grade_percent !== undefined
+        ? "平均 " + d.grade_percent
+        : d.gpa !== undefined
+          ? "GPA " + d.gpa + (d.gpa_scale ? "／" + d.gpa_scale : "")
+          : null,
+      (d.fields || []).length ? "想念" + d.fields.map(fieldName).join("、") : null,
+      d.ielts !== undefined ? "雅思 " + Number(d.ielts).toFixed(1) : null,
+    ]
+      .filter(Boolean)
+      .join("、");
+  }
+  /** 開始找學校的那句話：先說會用哪些條件，學生覺得不對可以馬上改。 */
+  function startLine(lead) {
+    var b = brief();
+    return (
+      (lead ? lead + "。" : "") +
+      (b ? "我會用「" + b + "」找學校，不對的話直接跟我說。" : "") +
+      "我請貓頭鷹去翻學校資料"
+    );
   }
   function askNow(lead, opts) {
     app.asking = missing();
@@ -242,7 +346,7 @@ export function createIntake({ take, grants }) {
     $("agree").hidden = false;
     $("agree-text").textContent = q.money ? "回答金額即表示同意用來試算" : "傳送即表示同意";
     speak(
-      (lead ? lead + "。" : "") + q.text,
+      (lead ? lead + "。" : "") + (typeof q.text === "function" ? q.text() : q.text),
       Object.assign(
         {
           quick: true,
@@ -298,5 +402,5 @@ export function createIntake({ take, grants }) {
     return true;
   }
 
-  return { ASK, askNow, missing, awaitingFunds, whileConfirming };
+  return { ASK, askNow, missing, awaitingFunds, whileConfirming, startLine };
 }

@@ -6,7 +6,7 @@ import { closeSheet, openSheet } from "./sheet.js";
 import { act, pet } from "./stage.js";
 import { app } from "./state.js";
 
-export function createDocuments({ askNow, nextChips, sendBackground, turn }) {
+export function createDocuments({ askNow, nextChips, sendBackground, startLine, turn }) {
   // ---------- 文件：讀取 → 確認 → 採用 ----------
   function base64(blob) {
     return new Promise(function (ok, no) {
@@ -295,7 +295,14 @@ export function createDocuments({ askNow, nextChips, sendBackground, turn }) {
       ]);
       return;
     }
-    speak((x.doc.kind === "transcript" ? "成績單讀好了：" : "語言成績讀好了：") + x.note + "。這樣對嗎？", {
+    // 平均是程式依各科學分算的（成績單沒寫總平均）：讀完就說，不要只藏在「我要修改」裡
+    var made = (x.doc.notes || [])
+        .map(function (t) {
+          return /未載明總平均.*?(\d+) 科/.exec(t);
+        })
+        .filter(Boolean)[0],
+      how = made ? "。成績單上沒寫總平均，這個平均是我依 " + made[1] + " 科的學分算的" : "";
+    speak((x.doc.kind === "transcript" ? "成績單讀好了：" : "語言成績讀好了：") + x.note + how + "。這樣對嗎？", {
       quick: true,
       move: "nod",
     });
@@ -349,7 +356,7 @@ export function createDocuments({ askNow, nextChips, sendBackground, turn }) {
     }
     if (askNow(app.docs.length ? "收好了" : "")) return;
     if (!app.docs.length) return;
-    speak("資料齊了，我請貓頭鷹去翻學校資料", { quick: true });
+    speak(startLine ? startLine("資料齊了") : "資料齊了，我請貓頭鷹去翻學校資料", { quick: true });
     sendBackground();
   }
   return { addDocs };
