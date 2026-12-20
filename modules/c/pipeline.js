@@ -42,6 +42,29 @@
     return T.callTool("C", name, args);
   }
 
+  // 計算步驟寫成產生器：每次要用工具就 yield [工具名, 參數]，由驅動器決定怎麼呼叫。
+  // 首頁的 C 頁與測試用 drive（同步、直接呼叫 CTools）；網站的 C Agent 用 driveAsync（透過 MCP 呼叫 fin-calc）。
+  // 兩條路走的是同一份計算，結果相同。工具丟出的錯誤會原樣送回產生器，照原本的 try/catch 處理。
+  function drive(gen, callFn) {
+    callFn = callFn || call;
+    var step = gen.next();
+    while (!step.done) {
+      var value, failed = false, error;
+      try { value = callFn(step.value[0], step.value[1]); } catch (err) { failed = true; error = err; }
+      step = failed ? gen.throw(error) : gen.next(value);
+    }
+    return step.value;
+  }
+  async function driveAsync(gen, callAsync) {
+    var step = gen.next();
+    while (!step.done) {
+      var value, failed = false, error;
+      try { value = await callAsync(step.value[0], step.value[1]); } catch (err) { failed = true; error = err; }
+      step = failed ? gen.throw(error) : gen.next(value);
+    }
+    return step.value;
+  }
+
   // ------------------------------------------------------- 1. 驗證輸入
   function checkRequest(req) {
     req = req || {};
@@ -104,6 +127,9 @@
 
   // ------------------------------------------------- 2〜6 逐校試算
   function computeProgram(prog, req, snapshotId) {
+    return drive(computeProgramSteps(prog, req, snapshotId));
+  }
+  function* computeProgramSteps(prog, req, snapshotId) {
     // 學程可以帶自己的 profile 覆寫（team 每校快照的可用資金各自計算）。
     var profile = Object.assign({}, req.profile || {}, prog.profile || {});
     var costs = prog.costs || {};
@@ -114,7 +140,7 @@
     var currency = tuition.currency || "GBP";
 
     // 2. 匯率（就算後面不能算，也先鎖快照，讓同一次規劃一致）
-    var fx = call("fx_rate", { currency: currency, snapshot_id: snapshotId });
+    var fx = yield ["fx_rate", { currency: currency, snapshot_id: snapshotId }];
     if (prog.fx_rate_override !== undefined && prog.fx_rate_override !== null) {
       // 學生自己填的匯率：不是任何快照，照實標成假設。
       fx = Object.assign({}, fx, { rate: Number(prog.fx_rate_override), fx_snapshot_id: null, as_of: null, is_estimate: true, note: "學生自填的匯率假設" });
@@ -142,7 +168,7 @@
     });
     var living = costs.living || {};
     if (blank(living.monthly)) pendingItems.push({ field: "costs.living", label: "生活費" });
-    var settle = call("fx_settlement", { tuition_foreign: Number(tuition.amount), fx: fx.rate });
+    var settle = yield ["fx_settlement", { tuition_foreign: Number(tuition.amount), fx: fx.rate }];
     if (pendingItems.length) {
       return insufficient(pid, prog, "還有待確認的必要費用：" + pendingItems.map(function (p) { return p.label; }).join("、") + "。待確認不當成 0，總成本與缺口尚未確定。",
         pendingItems, { fx: fxInfo, fx_settlement: settle });
@@ -189,33 +215,35 @@
     var schTwdFixed = 0;
     var schTwd = 0;
     var pendingSch = [];
-    (prog.scholarships || []).forEach(function (s) {
-      if (blank(s.amount_total_est)) return;
-      if (s.eligibility !== "eligible") { pendingSch.push(s.id); return; }
+    var scholarships = prog.scholarships || [];
+    for (var si = 0; si < scholarships.length; si++) {
+      var s = scholarships[si];
+      if (blank(s.amount_total_est)) continue;
+      if (s.eligibility !== "eligible") { pendingSch.push(s.id); continue; }
       var sCur = (s.currency || currency).toUpperCase();
       var amt = Number(s.amount_total_est);
       if (sCur === "TWD" || sCur === "NTD") {
         schTwdFixed += amt;
         schTwd += amt;
-        return;
+        continue;
       }
-      var sFx = sCur === currency ? fx : call("fx_rate", { currency: sCur, snapshot_id: fx.fx_snapshot_id });
+      var sFx = sCur === currency ? fx : yield ["fx_rate", { currency: sCur, snapshot_id: fx.fx_snapshot_id }];
       schTwd += amt * sFx.rate;
       schForeignEquiv += amt * sFx.rate / fx.rate;
-    });
+    }
     if (pendingSch.length) assumptions.push("申請中或可能符合的獎學金（" + pendingSch.join(", ") + "）未計入可用資金");
 
     // 3. 總成本
-    var cost = call("cost_calc", {
+    var cost = yield ["cost_calc", {
       tuition: Number(tuition.amount), monthly_living: monthlyLiving, months: livingMonths,
       one_off_foreign: oneOff, fx: fx.rate, twd_expenses: twdExpenses, reserve_ratio: reserveRatio,
-    });
+    }];
     assumptions = assumptions.concat(cost.assumptions || []);
     // 4. 缺口
-    var gap = call("gap_calc", {
+    var gap = yield ["gap_calc", {
       total_cost_twd: cost.total_cost_twd, own_funds_twd: Number(profile.own_funds_twd),
       family_support_twd: Number(profile.family_support_twd), confirmed_scholarship_twd: schTwd,
-    });
+    }];
 
     var income = blank(profile.expected_monthly_income_twd) ? null : Number(profile.expected_monthly_income_twd);
     if (!income) assumptions.push("未提供畢業後預期月收入，負擔比無法計算，需以保證人或家庭收入評估");
@@ -228,11 +256,11 @@
     // 5. 貸款配對
     var loans = { options: [], excluded: [], ranking_basis: null };
     if (gap.suggested_loan_twd > 0) {
-      loans = call("loan_match", {
+      loans = yield ["loan_match", {
         loan_amount: gap.suggested_loan_twd, degree: profile.degree, family_income_twd: familyIncome,
         rate_overrides: req.loan_rate_overrides || null,
         duration_months: months, monthly_income: income, siblings_abroad: Number(profile.siblings_abroad) || 0,
-      });
+      }];
       assumptions.push("利率為機動計息試算值，實際以銀行公告為準");
       loans.options.forEach(function (o) {
         sources.push({ field: "loan:" + o.loan_id, url: o.source_url, updated_at: o.updated_at });
@@ -243,7 +271,7 @@
     var ref = loans.options.filter(function (o) { return o.loan_id === "MOE-STUDY-ABROAD"; })[0] || loans.options[0] || null;
     var refCap = null;
     if (ref) refCap = ref.loan_id === "MOE-STUDY-ABROAD" ? C.MOE_LOAN.capByDegree[profile.degree === "phd" ? "phd" : "master"] : C.PERSONAL_LOAN.capTwd;
-    var scen = call("scenario_sim", {
+    var scen = yield ["scenario_sim", {
       base: {
         tuition: Number(tuition.amount), monthly_living: monthlyLiving, months: livingMonths,
         one_off_foreign: oneOff, fx: fx.rate, twd_expenses: twdExpenses, reserve_ratio: reserveRatio,
@@ -252,7 +280,7 @@
         loan_rate: ref ? ref.rate : null, amortize_months: ref ? ref.amortize_months : null,
         loan_cap: refCap, monthly_income: income,
       },
-    });
+    }];
 
     return {
       school_id: pid,
@@ -303,6 +331,13 @@
    * opts.now 可以固定 generated_at（測試用）。
    */
   function runC(req, opts) {
+    return drive(runCSteps(req, opts));
+  }
+  /** 同 runC，但工具由 callAsync(name, args) 非同步呼叫（C Agent 透過 MCP 用這個）。回傳 Promise。 */
+  function runCAsync(req, opts, callAsync) {
+    return driveAsync(runCSteps(req, opts), callAsync);
+  }
+  function* runCSteps(req, opts) {
     opts = opts || {};
     var check = checkRequest(req);
     if (check.auth_required) return { state: "auth-required", note: "需要 Level " + REQUIRED_CONSENT_LEVEL + " 財務授權", missing_fields: [] };
@@ -311,11 +346,11 @@
     var snapshotId = req.fx_snapshot_id || null;
     var schools = [];
     try {
-      req.programs.forEach(function (prog) {
-        var school = computeProgram(prog, req, snapshotId);
+      for (var pi = 0; pi < req.programs.length; pi++) {
+        var school = yield* computeProgramSteps(req.programs[pi], req, snapshotId);
         schools.push(school);
         if (school.fx && school.fx.fx_snapshot_id) snapshotId = school.fx.fx_snapshot_id; // 後續學校沿用同一快照
-      });
+      }
     } catch (err) {
       return { state: "failed", error: String((err && err.message) || err), note: "工具重試後仍失敗，這部分暫時無法提供" };
     }
@@ -441,6 +476,7 @@
     FAMILY_INCOME_BANDS: FAMILY_INCOME_BANDS,
     computeProgram: computeProgram,
     runC: runC,
+    runCAsync: runCAsync,
     attachExplanation: attachExplanation,
   };
 });

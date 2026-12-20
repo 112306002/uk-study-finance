@@ -9,7 +9,7 @@
 "use strict";
 
 const E = require("./engine.js");
-const CTools = require("../../modules/c/tools.js");
+const Mcp = require("../mcp/client.js");
 const Base = require("../../agents/base.js");
 const Contract = require("../contract.js");
 
@@ -17,8 +17,9 @@ const MIN_CANDIDATES = 6;
 const MAX_RELAX_ROUNDS = 2;
 const BUDGET_RELAX_PCT = 10;
 
-function fxFor(snapshotId) {
-  const out = CTools.callTool("B", "fx_rate", { currency: "GBP", snapshot_id: snapshotId || undefined });
+// 匯率向 C 的 fin-calc MCP Server 取（B 的權限只有 fx_rate）
+async function fxFor(snapshotId, fin) {
+  const out = await fin.call("fx_rate", { currency: "GBP", snapshot_id: snapshotId || undefined });
   return { rate: out.rate, snapshot_id: out.fx_snapshot_id, as_of: out.as_of || null, is_estimate: !!out.is_estimate, source_url: out.source_url || null };
 }
 
@@ -175,10 +176,16 @@ async function writeReasons(candidates, model, picks) {
  */
 async function run(projection, ctx) {
   const data = ctx.data || E.loadData();
-  const fx = fxFor(ctx.fx_snapshot_id);
+  // 工具都透過 MCP：匯率走 fin-calc（B 只能用 fx_rate），查課程與檢查來源走 B 自己的 programme-data
+  const fin = (ctx.tools && ctx.tools.fin) || Mcp.toolbox("fin-calc", "B");
+  const catalog = (ctx.tools && ctx.tools.catalog) || Mcp.toolbox("programme-data", "B");
+  const fx = await fxFor(ctx.fx_snapshot_id, fin);
   const today = ctx.today || new Date().toISOString().slice(0, 10);
   const inner = { data: data, fx: fx, today: today, keep: ctx.keep };
-  const found = E.queryPrograms(projection, data);
+  const ids = await catalog.call("query_programs", { projection: projection, data: data });
+  const found = (data.programs || []).filter(function (p) {
+    return ids.indexOf(p.program_id) !== -1;
+  });
   const pool = ctx.only ? (data.programs || []).filter(function (p) { return ctx.only.indexOf(p.program_id) !== -1; }) : found.concat((data.programs || []).filter(function (p) { return (ctx.keep || []).indexOf(p.program_id) !== -1 && found.indexOf(p) === -1; })); // 換了想讀的領域，拿到信的那所也還在
   const relaxOrder = ((projection.goal || {}).relax_order || ["city", "budget"]).filter(function (r) { return r === "city" || r === "budget"; });
   const relax = { city: false, budget: false };
@@ -205,7 +212,7 @@ async function run(projection, ctx) {
   // 分層與金額都算好了；AI 寫理由時，松鼠和信鴿可以先開始（A 會在審查前等理由寫完）
   const writing = writeReasons(kept, ctx.model, picks);
   if (ctx.background) ctx.background.push(writing); else await writing;
-  const sourceProblems = E.checkSources(kept, today);
+  const sourceProblems = await catalog.call("check_sources", { candidates: kept, today: today });
   const tiersCovered = ["reach", "match", "safety"].filter(function (t) { return main.some(function (c) { return c.tier === t; }); });
   const reminders = [];
   if (main.length < MIN_CANDIDATES && !ctx.only) reminders.push("候選不足：放寬 " + relaxLog.length + " 輪後主清單只有 " + main.length + " 個學程（目標 " + MIN_CANDIDATES + " 個）");

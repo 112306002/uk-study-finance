@@ -164,7 +164,9 @@ async function greyArea(texts, model) {
 async function review(input, ctx) {
   let result;
   try {
-    result = checkRules(input);
+    // 規則比對透過 MCP（E 的 compliance-rules Server）；連不上或出錯就落到下面的 fail closed
+    const rules = ctx.tools || require("../mcp/client.js").toolbox("compliance-rules", "E");
+    result = await rules.call("check_rules", input);
     const grey = await greyArea(input.texts || {}, ctx.model);
     result.issues = result.issues.concat(grey);
   } catch (err) {
