@@ -172,6 +172,15 @@ async function review(input, ctx) {
   } catch (err) {
     result = { issues: [issue("E", "E-00", "高", "合規審查本身失敗：" + err.message, "fail closed，不放行")], disclosures: [], consent: null };
   }
+  return decide(result, ctx);
+}
+
+/** 審查叫不到（A2A 連不上、E 出錯）時 A 用的結果：和審查本身失敗一樣，fail closed 不放行。 */
+function blocked(message, ctx) {
+  return decide({ issues: [issue("E", "E-00", "高", "合規審查本身失敗：" + message, "fail closed，不放行")], disclosures: [], consent: null }, ctx || {});
+}
+
+function decide(result, ctx) {
   const retry = ctx.retry_count || 0;
   const authIssues = result.issues.filter(function (i) { return ["R-01", "R-02", "R-11"].indexOf(i.rule_id) !== -1; });
   const high = result.issues.filter(function (i) { return i.severity === "高" && authIssues.indexOf(i) === -1; });
@@ -202,4 +211,4 @@ async function review(input, ctx) {
   return record;
 }
 
-module.exports = { review: review, checkRules: checkRules, greyArea: greyArea, DISCLOSURES: DISCLOSURES, MAX_RETRIES: MAX_RETRIES, auditLog: auditLog, RULE_VERSION: RULE_VERSION };
+module.exports = { review: review, blocked: blocked, checkRules: checkRules, greyArea: greyArea, DISCLOSURES: DISCLOSURES, MAX_RETRIES: MAX_RETRIES, auditLog: auditLog, RULE_VERSION: RULE_VERSION };

@@ -7,6 +7,7 @@ const { MAX_BODY, MAX_UPLOAD, readBody, sameLocalOrigin, send } = require("./tra
 async function api(req, res, url, cloud) {
   const { plans, keep, model } = cloud || require("./sessions.js");
   if (!cloud && !sameLocalOrigin(req)) return send(res, 403, { error: "只接受本機頁面的請求" });
+  if (!cloud && (url.pathname === "/api/a2a" || url.pathname.startsWith("/api/a2a/"))) return require("./a2a.js").a2a(req, res, url);
   if (url.pathname === "/api/health")
     return send(res, 200, { ok: true, model: model ? model.model : null, usage: usage });
   if (url.pathname === "/api/options")

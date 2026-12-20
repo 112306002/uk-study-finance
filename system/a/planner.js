@@ -13,7 +13,7 @@
 
 const { grantFacts } = require("./grant-facts.js");
 const { schoolsIn } = require("../../advisor/school-questions.js");
-const EAgent = require("../e/agent.js");
+const Agents = require("../a2a/client.js"); // E 審查走 A2A
 const Tools = require("../../advisor/tools.js");
 const { advise, plainAdvice } = require("./advice.js");
 const { PUSHY, checkText, tidy } = require("./proposal-checks.js");
@@ -348,7 +348,7 @@ async function propose(plan, opts, deps) {
         })
       )
       .join("\n");
-  const review = await EAgent.review(
+  const review = await Agents.review(
     {
       consent: plan.profile.consent,
       status: plan.profile.status,

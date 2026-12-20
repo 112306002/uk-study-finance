@@ -35,6 +35,8 @@ npm run dev      # 開發用：改了伺服器程式會自己重啟
 
 然後打開 `http://127.0.0.1:8090/`。要用 AI 的話，在倉庫根目錄建 `.env.local`，寫一行 `ANTHROPIC_API_KEY=…`（這個檔已列入 .gitignore，不要上傳）。沒有金鑰也能用，只是不能上傳文件和問小柴。
 
+**協作框架與協定**：小柴的派工、彙整、退件重算是 LangGraph 的 StateGraph。A 透過 A2A 把工作交給 B、C、D、E，四個 Agent 都有 Agent Card，本機可從 `/api/a2a` 讀取。各 Agent 透過 MCP 用自己的工具：fin-calc、programme-data、payment-compare、compliance-rules。任何一層出錯都不放行。說明見 `docs/agent-protocols.md`。
+
 B 的學程資料在 `data/`：20 所英國大學、47 個學程，每個數字都有來源與查證日。`scholarships.json` 是校內獎學金（截止日、能不能一起拿、適用課程），`school_money.json` 是訂金、退費與分期，兩份都附官網原句與適用年度；往年的規定只當參考，不算進錢裡。新增或更新學程用 `node data/tools/add.js <檔案>`，缺來源會被擋下。`node data/tools/check-official.js` 會拿表裡的數字去官網比對，有變的列出來給人確認，不會自己改資料。
 
 使用者按「記住這次結果」才會在 `.plans/` 留下資料（已列入 .gitignore，不要上傳），最多 180 天，按「刪掉我的資料」就刪。
@@ -199,7 +201,7 @@ node agents/run.js --provider anthropic-api --demo # 需要先在環境變數設
 | D 金融工具比較 | `#d` | `modules/d/payments.js`、`cards.js`、`fx-accounts.js`、`insurance.js`、`products.js` | 四個子分頁：匯款／支付（訂金與學費管道分開，用 C 的待付餘額）、信用卡、外幣帳戶、保險類型。沒報價不排名 |
 | E 審查 | `#e` | `modules/e/review.js` | 來源、假設、待確認。未知不能當 0 |
 | 共用常數 | — | `shared/constants.js` | 每個已核對數字和網址 |
-| 多 agent 顧問（本機） | `advisor.html` | `system/`、`server/`、`advisor/`、`data/` | 照 HW2 原稿的 A～E 協作。數字由程式算，模型只抽資料和寫說明；E 通過才呈現 |
+| 多 agent 顧問（本機） | `advisor.html` | `system/`、`server/`、`advisor/`、`data/` | 照 HW2 原稿的 A～E 協作（LangGraph 編排、A2A 派工、MCP 工具）。數字由程式算，模型只抽資料和寫說明；E 通過才呈現 |
 | AI 助理（試作） | `#ai` | `agents/` | 五個 agent 加協調者。不自己算數字，只呼叫 A～E；網站上只用規則模板 |
 
 頁面殼在 `index.html`、`styles.css`、`app.js`。計算和資料不依賴 DOM，瀏覽器和 Node 都能載入。

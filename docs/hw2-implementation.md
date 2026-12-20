@@ -15,7 +15,7 @@
 - 模型：主要判斷與說明用 `claude-opus-5-5`；原稿寫「小模型抽取」的地方（成績單、網頁欄位）用 `claude-haiku-5-5`。原稿的 Sonnet／Haiku 是舉例，這裡換成目前的同級模型。
 - 顧問頁一律用 AI（2026-12-19 定案），畫面不給「不用 AI」的選項；同意卡寫明跨境處理（原稿 R-02）。
 - 沒有金鑰或模型失敗時，自動改成一題一題問的備援：每個需要模型的步驟都有規則式備援（原稿每個工具的「失敗時」欄），測試一律用規則式與假模型跑，不呼叫外部服務。
-- 原稿 C 寫 LangGraph 狀態圖；這裡用手寫狀態機（`system/a/agent.js` 的 `handle` 接收輸入，`system/a/pipeline.js` 負責 `continueProfile`、`runPipeline`、`reviewLoop`），狀態與轉移照原稿 A 第三節，不另外引入套件。
+- 協作框架與協定（2026-12-21 起）：派工到呈現這段用 LangGraph 的 StateGraph 編排（`system/a/pipeline.js`），A 透過 A2A 叫 B、C、D、E（`system/a2a/`），各 Agent 透過 MCP 用自己的工具（`system/mcp/`），詳見 `docs/agent-protocols.md`。收資料、同意這些對話狀態仍由 `system/a/agent.js` 的 `handle` 分派，狀態與轉移照原稿 A 第三節。
 
 ## 3. 檔案位置
 
@@ -30,6 +30,8 @@
 | `system/c/` | 包裝既有 `modules/c`：7 個工具、固定 7 步管線、E 退件後修正重送 |
 | `system/d/` | 包裝既有 `modules/d`：remittance_calc、fx_plan_sim、card_compare、insurance_compare、product_db；學生卡額度不足時重新規劃 |
 | `system/e/` | 規則庫 R-01～R-13、PASS／REVISE／BLOCK 判定、揭露、稽核紀錄、灰色地帶由模型輔助 |
+| `system/a2a/` | A2A：B、C、D、E 的 Agent Card（`cards.js`）、A2A Server（`server.js`）、A 用的 A2A Client（`client.js`）、不能序列化的主機服務登記處（`runtime.js`） |
+| `system/mcp/` | MCP：四個 MCP Server（`servers.js`：fin-calc、programme-data、payment-compare、compliance-rules）與各 Agent 的 MCP Client（`client.js`） |
 | `system/llm.js` | 模型呼叫（只在 Node）：tool use 迴圈、數字核對、失敗時退回規則式 |
 | `data/` | B 的資料表：programs、grade_tiers、scholarships、cost_params、tw_universities，每個數字都有 source_url 與 updated_at；新增或更新用 `node data/tools/add.js <檔案>`（缺來源會擋下）；`node data/tools/check-official.js` 拿表裡的數字去官網比對，有變的列進待審清單，由人改 |
 | `system/a/document.js` | 讀學生上傳的成績單、雅思托福成績、學校來信（圖片、PDF、貼文字）：小模型抄欄位，平均由程式算，學生確認才採用 |
@@ -51,7 +53,7 @@ INTAKE → CONSENT → PROFILE → RUN_B → RUN_C → RUN_D → AGGREGATE → R
 | PROFILE | validate_profile 找缺漏；必要欄位齊全才往下 | 從學生的話抽出欄位、判斷畫像是否完整、決定追問內容（原稿一次最多 3 題；2026-12-19 起畫面一次只問一題，點選的答案由程式直接收，打字的才交給模型） |
 | RUN_B／C／D | 依相依關係派工，每份結果帶 revision，版本不符不彙整 | 各 agent 內部的判斷（見各節） |
 | AGGREGATE | 合併各 agent 的 JSON | 寫串場說明，只能引用 JSON 裡的數字 |
-| REVIEW | 送 E；REVISE 時把 issues 轉給對應 agent，最多 2 次 | — |
+| REVIEW | 經 A2A 送 E；REVISE 時把 issues 轉給對應 agent，最多 2 次；叫不到 E 一律 BLOCK | — |
 | REVISION | diff_profile 判定要重跑哪些 agent（原稿的重算規則表） | 聽懂「預算再低一點」「想看倫敦」並更新畫像 |
 | HUMAN | 建立轉介單（Demo 以表單示意） | — |
 
