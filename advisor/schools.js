@@ -39,7 +39,7 @@ export function createSchools({ again, openFunds, quickbar, showResult, turn }) 
     b.appendChild(s);
     var grant = m.total && !award(m) ? window.ShibaTools.openAwards(c, today())[0] : null,
       k = el("span", "cost", m.total ? wan(m.total) : "學費待公布");
-    if (grant) k.appendChild(el("small", "save", "可能少付 " + wan(grant.gbp * c.budget.fx_rate)));
+    if (grant) k.appendChild(el("small", "save", (grant.auto ? "學費自動減免 " : "可申請獎學金 ") + wan(grant.gbp * c.budget.fx_rate)));
     if (award(m) && !row) k.appendChild(el("small", null, "獎學金 −" + awardText(m)));
     if (!row)
       if (m.gap !== null || c.language_class)
@@ -84,7 +84,7 @@ export function createSchools({ again, openFunds, quickbar, showResult, turn }) 
               : c.tier;
         },
         NAME = Object.assign({ offer: "已錄取", ungraded: "尚未分級" }, TIER),
-        HINT = Object.assign({ offer: "", ungraded: "補上百分制平均即可分級" }, TIER_HINT);
+        HINT = Object.assign({ offer: "", ungraded: "在對話按「補百分制平均」就能分級" }, TIER_HINT);
       ["offer", "safety", "match", "reach", "ungraded", "pending"].forEach(function (t) {
         var list = r.candidates
           .filter(function (c) {
@@ -501,5 +501,70 @@ export function createSchools({ again, openFunds, quickbar, showResult, turn }) 
     });
     if (list.length) put(row);
   }
-  return { grantLine, openLetter, openMoney, openSchool, openSchools, schoolButton, schoolRow };
+  /**
+   * 結果頁的「換一所算」：列出能算錢的課程（已錄取、保底、適中、夢幻、待確認），點一下就換成那一所。
+   * 不能算的（學費未公布、要先修語言課程、未列入）不放這裡，在完整的選校清單看。
+   */
+  function openSwitch(onPick) {
+    var r = app.result.r,
+      now = target(),
+      // 分組順序：已錄取、保底、適中、夢幻、尚未分級（缺百分制平均）、待確認（門檻未公布）
+      GROUPS = ["已錄取", TIER.safety, TIER.match, TIER.reach, "尚未分級", TIER.pending],
+      HINTS = {
+        已錄取: "",
+        尚未分級: "在對話按「補百分制平均」就能分級",
+      },
+      rank = function (c) {
+        var i = GROUPS.indexOf(label(c)[1]);
+        return i === -1 ? GROUPS.length : i;
+      },
+      list = r.candidates
+        .filter(function (c) {
+          return money(c).total && !c.language_class;
+        })
+        .sort(function (a, b) {
+          return rank(a) - rank(b) || money(a).total - money(b).total;
+        });
+    openSheet("owl", "換一所算", function (box) {
+      box.appendChild(el("p", "tip", "點一下，資金計畫就換成那一所。金額是一年總共要準備的錢"));
+      var g = null,
+        shown = null;
+      list.forEach(function (c) {
+        var lab = label(c);
+        if (lab[1] !== shown) {
+          // 級距只在每組開頭寫一次，列裡不再重複
+          shown = lab[1];
+          var n = list.filter(function (y) {
+              return label(y)[1] === shown;
+            }).length,
+            h = el("h3", "switch-head");
+          h.appendChild(el("span", "tier " + lab[0], shown));
+          var hint = Object.prototype.hasOwnProperty.call(HINTS, shown) ? HINTS[shown] : TIER_HINT[lab[0]];
+          h.appendChild(el("small", null, n + " 個" + (hint ? "，" + hint : "")));
+          box.appendChild(h);
+          g = el("div", "switch-list");
+          box.appendChild(g);
+        }
+        var here = now && c.program_id === now.program_id,
+          b = button("row switch-row", "", function () {
+            closeSheet(true);
+            if (!here) onPick(c);
+          }),
+          s = el("span", "who-school", c.school_name_zh);
+        s.appendChild(el("small", null, title(c.program_name_zh)));
+        b.appendChild(s);
+        var k = el("span", "cost", wan(money(c).total));
+        if (here) {
+          b.setAttribute("aria-current", "true");
+          k.appendChild(el("small", "now", "目前這所"));
+        }
+        b.appendChild(k);
+        g.appendChild(b);
+      });
+      if (list.length < r.candidates.length + (r.presessional || []).length + (r.excluded || []).length)
+        box.appendChild(button("plain", "看完整選校清單（含不能試算與未列入的）", openSchools));
+    });
+  }
+
+  return { grantLine, openLetter, openMoney, openSchool, openSchools, openSwitch, schoolButton, schoolRow };
 }

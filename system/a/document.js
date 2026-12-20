@@ -72,7 +72,7 @@ const SYSTEM = [
   "kind：transcript＝大學成績單；language＝雅思或托福成績單；school＝英國大學寄來的錄取信或回信；其他都填 other，facts 和 courses 留空。",
   "只抄文件上看得到的內容：沒寫就不要放，不要猜、不要換算、不要自己算平均。看不清楚的也不要放。",
   "facts 的 value 一律用文字寫：數字不加逗號和單位；日期寫 YYYY-MM-DD，缺年月日任何一個就不要放；quote 抄原文那一小段。",
-  "成績單：學校和科系用中文照抄。百分制總平均填 percentage_avg；GPA 填 gpa，而且只有文件寫明滿分是 4.3 或 4.0 時才填 gpa_scale。有各科百分制成績時逐科列進 courses（學分、分數；抵免、停修、等第制、看不清楚的不要列），程式、資訊、數學、統計類的科目 core 填 true。",
+  "成績單：學校和科系用中文照抄。百分制總平均填 percentage_avg；GPA 填 gpa，只填數字（例如 3.85），滿分另外填 gpa_scale；只有文件寫明滿分是 4.3 或 4.0 時才填 gpa_scale（寫成 3.85/4.00 就是 gpa 3.85、gpa_scale 4.0）。英文成績單的學校和科系照原文抄。有各科百分制成績時逐科列進 courses（學分、分數；抵免、停修、等第制、看不清楚的不要列），程式、資訊、數學、統計類的科目 core 填 true。",
   "語言成績單：test_type 填 IELTS 或 TOEFL，overall 填總分，test_date 填考試日期。",
   "學校的信：offer 填 conditional（有條件錄取）、unconditional（無條件錄取）或 none（不是錄取信）；其他文件填 none。金額只抄英鎊。學校明確說不用另外買保險時，放 no_insurance_needed（value 填 yes）；只說有買或沒提到就不要放。insurance_gbp 只填學校規定一定要買的金額。scholarship_gbp 只填已經確定給這位學生的獎學金。錄取條件要求的雅思總分填 offer_ielts。conditions 用繁體中文一句話寫還要補什麼。school_name、program_name 用英文照抄。",
   "不要抄姓名、學號、身分證字號、地址、電話、生日。",
@@ -186,6 +186,12 @@ function toProposal(out, text) {
     const v = cleanValue(f.key, f.value);
     if (v === null || (text !== null && !inText(spec, v, f.quote, text))) return;
     values[f.key] = v;
+    // 「3.85/4.00」這種寫法：滿分也一起寫了，模型沒另外填 gpa_scale 時從這裡補
+    const both = f.key === "gpa" ? Rules.splitGpa(f.value) : null;
+    if (both && values.gpa_scale === undefined) {
+      const scale = cleanValue("gpa_scale", both.scale);
+      if (scale !== null) values.gpa_scale = scale;
+    }
     quotes[f.key] = String(f.quote || "")
       .trim()
       .slice(0, 160);

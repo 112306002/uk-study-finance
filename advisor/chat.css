@@ -30,6 +30,10 @@ body:not(.chatting) .yard, body:not(.chatting) .composer, body:not(.chatting) .c
 /* 計畫卡 */
 .msg.plan { padding: 20px 18px 18px; border: 1.5px solid var(--line-2); border-radius: 26px; background: #fff; box-shadow: var(--sh); }
 .plan-name { font-size: 14.5px; font-weight: 700; color: var(--ink-2); } .adv .plan-head { margin: 6px 0 0 !important; font-size: clamp(22px, 5.6vw, 27px); line-height: 1.35; text-wrap: balance; } .plan .lead, .sheet-body .lead { margin-top: 4px !important; font-size: 15.5px; } .plan .road, .sheet-body .road { margin: 62px 20px 44px; }
+.plan-name-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap; } .plan-name-row .plan-name { min-width: 0; } .switch-school { flex: none; min-height: 36px; font-size: 14.5px; font-weight: 700; color: var(--shiba-deep); }
+.switch-head { display: flex; align-items: center; gap: 10px; margin: 22px 0 2px; font-size: 14px; } .switch-head:first-of-type { margin-top: 12px; } .switch-head .tier { padding: 3px 10px; font-size: 13px; } .switch-head small { font-size: 13.5px; font-weight: 500; color: var(--muted); }
+.switch-row { align-items: center; padding-left: 16px; padding-right: 8px; } .switch-row .who-school { font-size: 16.5px; } .switch-row .who-school small { margin-top: 2px; font-size: 14px; } .switch-row .cost { font-size: 16.5px; }
+.switch-row[aria-current="true"] { box-shadow: inset 4px 0 0 var(--shiba); background: linear-gradient(to right, var(--shiba-soft), #fff 70%); } .cost .now { margin-top: 2px; font-size: 12.5px; color: var(--shiba-deep); font-weight: 700; }
 .plan-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; } .plan-acts .pick { min-height: 52px; padding: 10px; font-size: 16px; }
 .crew { display: grid; gap: 14px; scroll-margin-top: 12px; } .crew h3 { font-size: 18px; } .crew.old { opacity: .55; } .crew .log { min-height: 0; } .tune { display: grid; gap: 12px; }
 
@@ -54,3 +58,27 @@ body:not(.chatting) .yard, body:not(.chatting) .composer, body:not(.chatting) .c
 @media (max-height: 700px) and (max-width: 899px) { .yard .pet { width: 130px; height: 130px; } .has-plan .yard .pet { width: 92px; height: 92px; } }
 @media (prefers-reduced-motion: reduce) { .bit { opacity: 1; animation: none; } .dots i { animation: none; } }
 @media print { .yard, .composer, .chat { display: none !important; } }
+
+/* 背景：上方奶油色慢慢淡成米白，小柴身後一團暖光；泡泡改白底才不會跟背景糊在一起 */
+body.chatting {
+  background:
+    radial-gradient(70% 34% at 50% 6%, rgba(255, 214, 168, .38), transparent 70%),
+    radial-gradient(60% 40% at 100% 100%, rgba(214, 228, 248, .35), transparent 70%),
+    linear-gradient(180deg, #fff4e7 0, #fffaf4 260px, #fffcf8 100%);
+  background-attachment: fixed;
+}
+.chatting .msg.shiba { background: #fff; box-shadow: 0 1px 0 var(--line), 0 6px 16px -12px rgba(150, 90, 40, .35); }
+.chatting .composer { background: rgba(255, 252, 248, .82); border-top-color: rgba(226, 213, 199, .6); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+@media (min-width: 900px) {
+  body.chatting {
+    background:
+      radial-gradient(420px 420px at calc(50% - 360px) 46%, rgba(255, 210, 160, .42), transparent 70%),
+      linear-gradient(180deg, #fff6ec 0, #fffbf6 50%, #fffcf8 100%);
+    background-attachment: fixed;
+  }
+}
+
+/* 捲動提示與上傳鈕 */
+.chat.scrolled { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22px); mask-image: linear-gradient(to bottom, transparent 0, #000 22px); }
+.chips-row.more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); }
+.round.attach { width: auto; grid-auto-flow: column; gap: 4px; padding: 0 14px 0 12px; border-radius: 25px; font: inherit; font-size: 14.5px; font-weight: 700; }
