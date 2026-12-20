@@ -253,3 +253,21 @@
   .trio button { grid-template-columns: minmax(0, 1fr) auto; } .trio .tier { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) { .scene.leaving { transform: none; } }
+
+/* 整理成一頁（螢幕上）：跟對話頁同一個暖色背景，內容放在一張白紙上，桌機加寬。列印時照舊是白底、沒有紙張外框 */
+@media screen {
+  body:has(.paper) {
+    background:
+      radial-gradient(70% 34% at 50% 6%, rgba(255, 214, 168, .38), transparent 70%),
+      linear-gradient(180deg, #fff4e7 0, #fffaf4 260px, #fffcf8 100%);
+    background-attachment: fixed;
+  }
+  .stage.wide:has(.paper) { max-width: 880px; }
+  body:has(.paper) .adv > .bar, body:has(.paper) > .bar { max-width: 880px; }
+  .paper-head { flex-wrap: wrap; row-gap: 2px; } .paper-date { white-space: nowrap; }
+  .paper {
+    padding: 22px 18px 20px; border: 1px solid var(--line); border-radius: 22px; background: #fff;
+    box-shadow: 0 1px 0 var(--line), 0 22px 50px -30px rgba(110, 60, 20, .45);
+  }
+  @media (min-width: 700px) { .paper { padding: 40px 52px 34px; border-radius: 28px; } }
+}

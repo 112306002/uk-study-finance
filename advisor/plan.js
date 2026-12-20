@@ -165,7 +165,7 @@ export function createPlan({ turn, drop, nextChips, openFunds, openHelp, openPap
       },
       m
     );
-    box.append(departure, window.Departure.bank());
+    box.append(departure, window.Departure.bank(c.school_name_zh));
     var warn = admitted(c)
       ? allDates([c]).filter(function (t) {
           return !t.date && t.text.indexOf(c.school_name_zh) === 0;

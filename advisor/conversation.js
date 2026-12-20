@@ -394,15 +394,25 @@ export function createConversation({
           },
         ];
       },
-      l = [
+      l = [];
+    // 只有 GPA、學校排不出保底／適中／夢幻時，補百分制平均是最該先做的，放第一顆
+    if (
+      app.draft.grade_percent === undefined &&
+      app.result.r &&
+      (app.result.r.candidates || []).some(function (c) {
+        return c.grade && c.grade.status === "need_percentage";
+      })
+    )
+      l.push(["補百分制平均", askPct]);
+    l.push(
         [
           "我到底能不能去？",
           function (t) {
             mine(t);
             judge(t);
           },
-        ],
-      ];
+        ]
+    );
     if (!/貸|欠/.test(app.wish)) l.push(say("我不想貸款"), say("貸款最多 50 萬"));
     else
       l.push([
@@ -425,18 +435,10 @@ export function createConversation({
           mine(t);
           grants();
         },
-      ],
-      ["換一所學校", switchSchool || openSchools]
+      ]
     );
-    // 只有 GPA、學校排不出保底／適中／夢幻時，給一顆補百分制平均的
-    if (
-      app.draft.grade_percent === undefined &&
-      app.result.r &&
-      (app.result.r.candidates || []).some(function (c) {
-        return c.grade && c.grade.status === "need_percentage";
-      })
-    )
-      l.push(["補百分制平均", askPct]);
+    // 以下三顆是打開面板或存檔的（帶圖示），排在最後
+    l.push(["換一所學校", switchSchool || openSchools, "list"]);
     // 有完整日期（年月日）才放：打開申請時程，裡面有「加入行事曆」，先看到要加哪些再下載
     var ds = allDates(chosen());
     if (
@@ -444,10 +446,14 @@ export function createConversation({
         return t.date && t.date.length === 10;
       })
     )
-      l.push(["加入行事曆", function () {
-        openDates(ds);
-      }]);
-    if (!app.saved) l.push(["儲存計畫", keepIt]);
+      l.push([
+        "加入行事曆",
+        function () {
+          openDates(ds);
+        },
+        "calendar",
+      ]);
+    if (!app.saved) l.push(["儲存計畫", keepIt, "save"]);
     chips(l);
   }
 

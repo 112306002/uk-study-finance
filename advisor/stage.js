@@ -3,6 +3,14 @@ import { CREW } from "./config.js";
 import { app } from "./state.js";
 
 // ---------- 主角：一次只有一隻；換的時候動物先動，背景顏色晚一拍 ----------
+import { createYard } from "./yard.js";
+const desktop = matchMedia("(min-width: 900px)");
+let turnYard;
+function prepareYard() {
+  if (desktop.matches && turnYard === undefined) turnYard = createYard($("pet"));
+}
+prepareYard();
+desktop.addEventListener("change", prepareYard);
 var pet = { kind: null, live: null };
 function showPet(kind, mood) {
   document.body.setAttribute("data-who", kind);
@@ -51,8 +59,10 @@ document.addEventListener(
     if (e.movementX || e.movementY) document.body.classList.add("moved");
     if (!pet.live || e.pointerType === "touch" || still.matches) return;
     var r = $("pet").getBoundingClientRect();
+    const yaw = Math.max(-0.7, Math.min(0.7, (e.clientX - r.left - r.width / 2) / 500));
+    if (desktop.matches && turnYard) turnYard(yaw * .22);
     pet.live.turn(
-      Math.max(-0.7, Math.min(0.7, (e.clientX - r.left - r.width / 2) / 500)),
+      yaw,
       Math.max(-0.25, Math.min(0.25, -(e.clientY - r.top - r.height / 2) / 900))
     );
   },

@@ -63,6 +63,25 @@ function speak(text, opts) {
   return app.speaking;
 }
 /** 輸入框上面的快速回答。每一項：[顯示文字, 按下去做什麼]。 */
+var svg = function (d) {
+    return (
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      d +
+      "</svg>"
+    );
+  },
+  ICON = {
+    list: svg('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>'),
+    calendar: svg('<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+    save: svg('<path d="M6 4h12v16l-6-4-6 4z"/>'),
+  };
+/** 打開面板的快速回答：前面加圖示、套 tool 外觀 */
+function toolish(b, icon) {
+  if (!ICON[icon]) return b;
+  b.classList.add("tool");
+  b.insertAdjacentHTML("afterbegin", ICON[icon]);
+  return b;
+}
 function chips(list) {
   var box = $("chips");
   box.textContent = "";
@@ -78,6 +97,8 @@ function chips(list) {
         x[1](x[0]);
       });
       b.style.setProperty("--i", i);
+      // 第三格是圖示：這種按鈕直接打開面板或存檔，不會在對話裡說話，外觀跟一般快速回答分開
+      toolish(b, x[2]);
       box.appendChild(b);
     });
   requestAnimationFrame(atEnd);
