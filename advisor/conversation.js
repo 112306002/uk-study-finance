@@ -422,6 +422,16 @@ export function createConversation({
       ],
       ["換一所學校", switchSchool || openSchools]
     );
+    // 有完整日期（年月日）才放：打開申請時程，裡面有「加入行事曆」，先看到要加哪些再下載
+    var ds = allDates(chosen());
+    if (
+      ds.some(function (t) {
+        return t.date && t.date.length === 10;
+      })
+    )
+      l.push(["加入行事曆", function () {
+        openDates(ds);
+      }]);
     if (!app.saved) l.push(["儲存計畫", keepIt]);
     chips(l);
   }
