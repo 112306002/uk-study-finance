@@ -4,7 +4,10 @@
 
 範圍先只做英國（2026-11-12 的拍板）。正式 Demo 還沒放行。
 
-線上位置：<https://frankfangcode.github.io/uk-study-finance/>
+線上位置：
+
+- 網站模擬（引導流程與 A～E 分頁）：<https://frankfangcode.github.io/uk-study-finance/>
+- 多 agent 顧問「留學柴務長」對話版（雲端試用）：<https://shiba-study-uk.vercel.app/>，要用班級連結打開才會啟用 AI，見下方〈雲端試用版（Vercel）〉
 
 ## 怎麼打開
 
@@ -20,7 +23,7 @@ python3 -m http.server 8080
 
 ## 多 agent 顧問（本機，照 HW2 原稿）
 
-`advisor.html` 是照第八組 HW2 原稿做的多 agent 版本：A 統籌追問與派工，B 選校、C 算資金、D 比付款工具，最後由 E 審查，通過才呈現。它需要本機伺服器，GitHub Pages 上的靜態網站沒有這一頁的功能。設計對照與驗收在 `docs/hw2-implementation.md`。
+`advisor.html` 是照第八組 HW2 原稿做的多 agent 版本：A 統籌追問與派工，B 選校、C 算資金、D 比付款工具，最後由 E 審查，通過才呈現。它需要伺服器：可以在本機跑，或用 Vercel 上的雲端試用版；GitHub Pages 上的靜態網站沒有這一頁的功能。設計對照與驗收在 `docs/hw2-implementation.md`。
 
 學生看到的是：跟小柴說學校、科系和成績（或上傳成績單、語言成績、錄取通知）→ 說自己有多少錢、有沒有其他支援 → 先看到「下一步」（什麼時候申請、什麼時候付訂金），再看申請到和沒申請到獎學金各怎麼走。另有整理成一頁的資金計畫、詢問學校的英文信範本、申請時程加入行事曆、儲存規劃。
 
@@ -35,6 +38,16 @@ npm run dev      # 開發用：改了伺服器程式會自己重啟
 B 的學程資料在 `data/`：20 所英國大學、47 個學程，每個數字都有來源與查證日。`scholarships.json` 是校內獎學金（截止日、能不能一起拿、適用課程），`school_money.json` 是訂金、退費與分期，兩份都附官網原句與適用年度；往年的規定只當參考，不算進錢裡。新增或更新學程用 `node data/tools/add.js <檔案>`，缺來源會被擋下。`node data/tools/check-official.js` 會拿表裡的數字去官網比對，有變的列出來給人確認，不會自己改資料。
 
 使用者按「記住這次結果」才會在 `.plans/` 留下資料（已列入 .gitignore，不要上傳），最多 180 天，按「刪掉我的資料」就刪。
+
+### 雲端試用版（Vercel）
+
+<https://shiba-study-uk.vercel.app/> 首頁就是對話版。建置用 `node cloud/build.cjs`，只把畫面需要的檔案（`advisor.html`、`advisor/`、`assets/`、`shared/`、`styles.css`）放進 `public/`；伺服器端由 `api/gateway.js` 接手，沿用本機版的 `server/` 與 `system/`。
+
+- **班級連結**：網址後面要帶 `#class=<通行碼>` 打開，AI（讀文件、問小柴）才會啟用；沒有通行碼也能用，但只走規則式。通行碼只私下發給組員與課堂，**不要寫進倉庫、issue 或 PR**。
+- **共用額度**：每呼叫一次模型扣一次，全站共用上限是 `AI_LIMIT`，用完就改走規則式。目前狀態看 `/api/health`：`ai` 是否啟用、`remaining` 還剩幾次（帶班級連結的同一個分頁才看得到）。
+- **限制**：上傳的 PDF 上限 2.8 MB（本機版 8 MB）；圖片會先在瀏覽器縮小。
+- **資料**：伺服器不存學生資料。規劃加密（`PLAN_KEY`，AES-256-GCM）後存在學生自己的瀏覽器，每個瀏覽器各自一份。
+- **Vercel 環境變數**：`ANTHROPIC_API_KEY`、`CLASS_LINK`（班級通行碼）、`AI_LIMIT`、`BLOB_READ_WRITE_TOKEN`（共用額度計數）、`PLAN_KEY`。全部只放在 Vercel 專案設定，不要寫進程式或文件。
 
 ## 外觀與吉祥物「小柴」
 
@@ -68,7 +81,7 @@ node tests/acceptance.js
 npm test
 ```
 
-`test-c-module.js` 是原本的 C 模組測試。`tests/acceptance.js` 對規格裡的驗收數字，以及 B／D／E 的交接。`tests/scenarios.js` 對 C 的情境模擬（匯率 ±、已核定獎學金落空、最壞情況）。`tests/guided-flow.js` 對引導流程（待確認怎麼擋、學生自報怎麼標、示範個案、步驟切換）。`tests/d-products.js` 對 D 的金融工具比較（數字都有來源、null 不當 0、信用卡與臺銀手續費試算、保險不加總）。`tests/hw2-system.js` 對照 HW2 原稿的多 agent 系統（`system/`），全部用規則式或假模型，不呼叫外部服務。`tests/agents.js` 對 AI Agent 層（rule provider 結果固定、協調者呼叫順序、待確認不當 0、模型編造數字會被拒絕、沒有指令或金鑰時報錯、AI 助理分頁）。後四個由 `tests/acceptance.js` 最後載入，所以跑驗收就會一併跑到；也可以單獨跑 `node tests/scenarios.js`、`node tests/guided-flow.js`、`node tests/d-products.js`、`node tests/agents.js`。GitHub Actions（`.github/workflows/test.yml`）在 push 和 pull request 時跑兩個工作：`npm test`（`test-c-module.js`、`tests/acceptance.js` 與它載入的測試，以及 A 的城市、授權、決策、端到端、整合、版本、流程測試），和 `agent_c` 的 `uv run pytest`。
+`test-c-module.js` 是原本的 C 模組測試。`tests/acceptance.js` 對規格裡的驗收數字，以及 B／D／E 的交接。`tests/scenarios.js` 對 C 的情境模擬（匯率 ±、已核定獎學金落空、最壞情況）。`tests/guided-flow.js` 對引導流程（待確認怎麼擋、學生自報怎麼標、示範個案、步驟切換）。`tests/d-products.js` 對 D 的金融工具比較（數字都有來源、null 不當 0、信用卡與臺銀手續費試算、保險不加總）。`tests/hw2-system.js`、`hw2-security.js`、`hw2-flow.js`、`hw2-features.js`、`hw2-personas.js` 對照 HW2 原稿的多 agent 對話版（`system/`、`server/`、`advisor/`：系統流程、安全、對話流程、上傳文件與各功能、不同學生情境），全部用規則式或假模型，不呼叫外部服務。`tests/module-boundaries.js` 檢查對話版各檔案沒有遺失引用或循環引用；`tests/cloud.js` 檢查雲端版的共用額度、加密存檔與跨瀏覽器隔離。`tests/agents.js` 對 AI Agent 層（rule provider 結果固定、協調者呼叫順序、待確認不當 0、模型編造數字會被拒絕、沒有指令或金鑰時報錯、AI 助理分頁）。後四個由 `tests/acceptance.js` 最後載入，所以跑驗收就會一併跑到；也可以單獨跑 `node tests/scenarios.js`、`node tests/guided-flow.js`、`node tests/d-products.js`、`node tests/agents.js`。GitHub Actions（`.github/workflows/test.yml`）在 push 和 pull request 時跑兩個工作：`npm test`（`test-c-module.js`、`tests/acceptance.js` 與它載入的測試，A 的城市、授權、決策、端到端、整合、版本、流程測試，以及上面的 hw2、module-boundaries、cloud 測試），和 `agent_c` 的 `uv run pytest`。
 
 ## 情境模擬（C 頁）
 
@@ -211,7 +224,7 @@ node agents/run.js --provider anthropic-api --demo # 需要先在環境變數設
 | Andy／陳致安 | A 統籌與整合 | `modules/a/`、`shared/contract.js`、彙整頁 | `buildStudentPlan`、`publish`、`summarize`。費用快照必填欄缺一就拒收 |
 | Hunter／曾尉庭 | B 選校與獎學金 | `modules/b/programmes.js` | `buildOutput(programId)`。新學程用新的 `program_id`，不要覆蓋舊快照。訂金標已含並指向學費 |
 | Frank／方澤享 | D 支付，並實作 C | `modules/d/payments.js`、`modules/c/engine.js` | D：`compare({ school_id, fee_purpose, amount_due })`。C：`calculatePlan`、`toScenario`。沒有報價就讓 `payer_total` 維持 null |
-| Irene｜Atlas（陳愛愛） | C 驗收預期 | `tests/acceptance.js`、`test-c-module.js` | 補輸入和預期。計算入口在 `modules/c/engine.js`，改行為前先跟 Frank 對過，既有 13 項測試要維持通過 |
+| Irene｜Atlas（陳愛愛） | C 驗收預期 | `tests/acceptance.js`、`test-c-module.js` | 補輸入和預期。計算入口在 `modules/c/engine.js`，改行為前先跟 Frank 對過，既有 15 項測試要維持通過 |
 | Wenz／何則文 | E 合規與協調 | `modules/e/review.js` | `review`、`presentLine`。可以擋學生畫面，不要改別人的紀錄，也不要在這裡宣布正式放行 |
 
 新的英國學程：在 B 加一筆有來源的資料，讓 A 用同一個 `buildStudentPlan` 吃進去。新的付款管道：在 D 加一筆，`school_acceptance` 用核准／不接受／待確認，費率未知就全部 null。
