@@ -48,6 +48,7 @@ const switchSchool = () =>
     pickSchool(c);
   });
 const { crewBox, stepsView } = createPlan({
+  turn: (...args) => turn(...args),
   openFunds,
   openHelp,
   openPaper,
