@@ -7,6 +7,9 @@
     "start": "node --env-file-if-exists=.env.local server/index.js",
     "dev": "node --watch-path=./server --watch-path=./system --watch-path=./data --watch-path=./agents --watch-path=./modules --watch-path=./shared --env-file-if-exists=.env.local server/index.js"
   },
+  "engines": {
+    "node": "22.x"
+  },
   "dependencies": {
     "@a2a-js/sdk": "^1.3.0",
     "@anthropic-ai/sdk": "^1.22.0",
