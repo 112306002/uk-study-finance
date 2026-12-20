@@ -82,6 +82,29 @@ export function createIntake({ take, grants }) {
       },
     },
     // 碩士想念的方向一定問：科系推得出來的放第一個，學生點一下就好，不替他決定
+    // 只有 GPA：先說清楚缺百分制平均會怎樣，學生才不會到結果頁才看到一整排「尚未分級」
+    pct: {
+      text: "多數英國學校是用百分制平均判斷門檻。你的成績單上有「歷年平均」或「學期平均」嗎？有的話告訴我，沒有也可以先用 GPA 找，只是會先列為「尚未分級」",
+      chips: function () {
+        return [80, 85, 90]
+          .map(function (n) {
+            return [
+              "大約 " + n + " 分",
+              function (t) {
+                answer(t, { grade_percent: n });
+              },
+            ];
+          })
+          .concat([
+            [
+              "沒有，先用 GPA",
+              function (t) {
+                answer(t, { pct_skip: true });
+              },
+            ],
+          ]);
+      },
+    },
     fields: {
       text: function () {
         var g = guessFields();
@@ -230,6 +253,7 @@ export function createIntake({ take, grants }) {
       if (!d.department) return "department";
       if (!grade) return "grade";
       if (d.grade_percent === undefined && !d.gpa_scale) return "scale";
+      if (d.grade_percent === undefined && !d.pct_skip) return "pct";
       if (!(d.fields || []).length) return "fields";
       var langDoc = app.docs.some(function (x) {
         return x.kind === "language";

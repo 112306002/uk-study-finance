@@ -236,6 +236,7 @@ function ruleListen(text, asking) {
   if (asking === "school" && !out.university && t.trim().length <= 12 && !ASKS.test(t)) out.university = t.trim();
   if (asking === "department" && !out.department && t.trim().length <= 14 && !ASKS.test(t))
     out.department = t.trim();
+  if (asking === "pct" && !avg && !gpa && n !== undefined && n > 4.3 && n <= 100) out.grade_percent = n;
   if (asking === "ielts" && !ielts && n !== undefined && n >= 4 && n <= 9 && (n * 2) % 1 === 0) out.ielts = n;
   if (asking === "grade" && n !== undefined && !gpa && !avg) {
     if (n > 4.3) out.grade_percent = n;

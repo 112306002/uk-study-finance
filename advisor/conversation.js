@@ -93,8 +93,12 @@ export function createConversation({
     var f = out.facts || {},
       // 正在問雅思、他打「還沒考」這類的話：先不篩，不再追問
       noTest =
-        app.asking === "ielts" && f.ielts === undefined && /還沒|沒考|沒有|跳過|不知道|先不|未考/.test(text || "");
+        app.asking === "ielts" && f.ielts === undefined && /還沒|沒考|沒有|跳過|不知道|先不|未考/.test(text || ""),
+      // 正在問百分制平均、他說沒有：先用 GPA，不再追問
+      noPct =
+        app.asking === "pct" && f.grade_percent === undefined && /沒有|沒寫|不知道|跳過|先不|找不到|只有/.test(text || "");
     if (noTest) f = Object.assign({}, f, { ielts_skip: true });
+    if (noPct) f = Object.assign({}, f, { pct_skip: true });
     var had = app.result ? funds() : null,
       k = Object.keys(f),
       mood = out.mood === "calm" ? "idle" : out.mood === "think" ? "idle" : out.mood;
@@ -108,7 +112,11 @@ export function createConversation({
       delete app.draft.gpa;
       delete app.draft.gpa_scale;
     }
-    var lead = noTest ? "好，先不篩雅思" : out.reply || (k.length ? "記下來了" : "");
+    var lead = noTest
+      ? "好，先不篩雅思"
+      : noPct
+        ? "好，先用 GPA 找"
+        : out.reply || (k.length ? "記下來了" : "");
     if (!app.result) {
       if (out.question && text) {
         app.later.push(text);
