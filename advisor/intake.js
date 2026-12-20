@@ -222,7 +222,10 @@ export function createIntake({ take, grants }) {
   function brief() {
     var d = app.draft;
     return [
-      [d.university, d.department].filter(Boolean).join(""),
+      // 中文「政大資管」直接接；英文「Western Governors University Computer Science」中間要空格
+      d.university && d.department && (/[A-Za-z]$/.test(d.university) || /^[A-Za-z]/.test(d.department))
+        ? d.university + " " + d.department
+        : [d.university, d.department].filter(Boolean).join(""),
       d.grade_percent !== undefined
         ? "平均 " + d.grade_percent
         : d.gpa !== undefined
