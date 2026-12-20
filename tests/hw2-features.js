@@ -57,6 +57,20 @@ check("成績單只寫 GPA 沒寫滿分：先留著 GPA、請學生選滿分；�
   assert.ok(!over.fields.some(function (f) { return f.key === "gpa"; }), "GPA 高於寫明的滿分仍不收");
 });
 
+check("英文成績單把 GPA 和滿分寫在一起（3.85/4.00）：GPA 和滿分都收；滿分不是 4.3／4.0 就不收", function () {
+  const vals = function (p) { const v = {}; p.fields.forEach(function (f) { v[f.key] = f.value; }); return v; };
+  let v = vals(Doc.toProposal(doc("transcript", [fact("department", "Data Science"), fact("gpa", "3.85/4.00")]), null));
+  assert.deepStrictEqual([v.gpa, v.gpa_scale], [3.85, "4.0"], JSON.stringify(v));
+  v = vals(Doc.toProposal(doc("transcript", [fact("gpa", "3.85 out of 4.3")]), null));
+  assert.deepStrictEqual([v.gpa, v.gpa_scale], [3.85, "4.3"]);
+  v = vals(Doc.toProposal(doc("transcript", [fact("gpa", "3.6"), fact("gpa_scale", "4.00")]), null));
+  assert.deepStrictEqual([v.gpa, v.gpa_scale], [3.6, "4.0"], "滿分寫 4.00 也認得");
+  v = vals(Doc.toProposal(doc("transcript", [fact("department", "Data Science"), fact("gpa", "3.85/5")]), null));
+  assert.strictEqual(v.gpa, undefined, "5 分制不收，免得學生被迫選錯滿分");
+  const pasted = Doc.toProposal(doc("transcript", [fact("gpa", "3.85/4.00", "Cumulative GPA: 3.85/4.00")]), "Transcript\nCumulative GPA: 3.85/4.00");
+  assert.deepStrictEqual([vals(pasted).gpa, vals(pasted).gpa_scale], [3.85, "4.0"], "貼上的文字也能逐字核對");
+});
+
 check("成績單：總平均沒寫時由程式照學分算；專業科目平均也由程式算", function () {
   const c = [["微積分", 3, 78, true], ["程式設計", 3, 88, true], ["統計學", 3, 84, true], ["國文", 2, 80, false], ["體育", 0, 60, false], ["管理學", 3, 70, false]].map(function (x) { return { name: x[0], credits: x[1], score: x[2], core: x[3] }; });
   const p = Doc.toProposal(doc("transcript", [fact("university", "國立政治大學")], { courses: c }), null), v = {};

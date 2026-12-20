@@ -36,6 +36,16 @@
     return d.toISOString().slice(0, 10) === v ? v : null;
   }
 
+  /**
+   * 英文成績單常把 GPA 和滿分寫在一起：「3.85/4.00」「3.85 / 4.3」「3.85 out of 4.0」「3.85 (4.3)」。
+   * 拆成 { gpa, scale } 兩段文字；不是這種寫法回 null。
+   */
+  function splitGpa(value) {
+    var m = String(value === null || value === undefined ? "" : value).trim()
+      .match(/^(\d(?:\.\d+)?)\s*(?:\/|／|out of|of|\(|（)\s*(\d(?:\.\d+)?)\s*[)）]?$/i);
+    return m ? { gpa: m[1], scale: m[2] } : null;
+  }
+
   /** 一個欄位的值整理成該有的型別；不合規定回 null。AI 讀出來的和學生改過的，都走同一關。 */
   function cleanValue(key, value) {
     var f = spec(key);
@@ -44,8 +54,16 @@
     if (!raw) return null;
     if (f.type === "text") return raw.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, f.max || 60);
     if (f.type === "date") return realDate(raw.replace(/\//g, "-"));
+    if (key === "gpa" && splitGpa(raw)) {
+      if (!/^4(?:\.0+|\.30*)?$/.test(splitGpa(raw).scale)) return null; // 滿分不是 4.3 或 4.0（例如 5 分制）就不收
+      raw = splitGpa(raw).gpa;
+    }
     if (f.type === "pick") {
-      if (key === "gpa_scale" && raw === "4") raw = "4.0";
+      if (key === "gpa_scale") {
+        if (splitGpa(raw)) raw = splitGpa(raw).scale;
+        if (/^4(?:\.0+)?$/.test(raw)) raw = "4.0";
+        else if (/^4\.30*$/.test(raw)) raw = "4.3";
+      }
       var hit = f.options.filter(function (o) { return o[0].toLowerCase() === raw.toLowerCase() || o[1] === raw; })[0];
       return hit ? hit[0] : null;
     }
@@ -78,5 +96,5 @@
     return out;
   }
 
-  return { FIELDS: FIELDS, cleanValue: cleanValue, problems: problems, badScore: badScore };
+  return { FIELDS: FIELDS, cleanValue: cleanValue, splitGpa: splitGpa, problems: problems, badScore: badScore };
 });
