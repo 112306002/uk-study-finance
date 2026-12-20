@@ -347,8 +347,8 @@ export function createDetails({ again, forget, grantLine, openLetter, openPrivac
           "學費、保險與申請條件：學校招生單位",
         ])
       );
-      box.appendChild(window.Departure.bank());
       var c = chosen()[0];
+      box.appendChild(window.Departure.bank(c ? c.school_name_zh : ""));
       if (c)
         box.appendChild(
           button(

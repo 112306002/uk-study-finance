@@ -105,3 +105,8 @@ body.chatting {
 .chat.scrolled { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22px); mask-image: linear-gradient(to bottom, transparent 0, #000 22px); }
 .chips-row.more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); }
 .round.attach { width: auto; grid-auto-flow: column; gap: 4px; padding: 0 14px 0 12px; border-radius: 25px; font: inherit; font-size: 14.5px; font-weight: 700; }
+
+/* 打開面板或存檔的快速回答：前面一個小圖示、奶油底，跟「說一句話」的白色按鈕分開 */
+.chip.tool { display: inline-flex; align-items: center; gap: 6px; background: var(--cream); border-color: #ecd5bb; color: var(--ink-2); }
+.chip.tool svg { flex: none; color: var(--shiba-deep); }
+.chip.tool:hover { background: var(--shiba-soft); }

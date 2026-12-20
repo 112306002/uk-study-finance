@@ -50,7 +50,10 @@
     a.rel = "noopener noreferrer";
     return a;
   }
-  function bank() {
+  // school：學生正在看的學校中文名。資料裡沒有各校的開戶頁，只有格拉斯哥大學的；
+  // 不是格拉斯哥時請學生到自己學校的國際學生頁查，格拉斯哥的連結只當參考範例。
+  function bank(school) {
+    const glasgow = /格拉斯哥/.test(school || "");
     const box = node("details");
     box.className = "departure";
     box.append(node("summary", "英國開戶行前清單"));
@@ -61,8 +64,9 @@
       label.append(input, " " + text);
       box.append(label);
     }
+    if (!glasgow) box.append(node("p", "到" + (school || "你的學校") + "的國際學生頁面查「banking」開戶說明。"));
     box.append(
-      link(bankURL, "格拉斯哥大學開戶指引"),
+      link(bankURL, glasgow ? "格拉斯哥大學開戶指引" : "參考範例：格拉斯哥大學開戶指引"),
       node("p", "各家要求不同，請先向銀行確認。勾選只留在本畫面。")
     );
     return box;

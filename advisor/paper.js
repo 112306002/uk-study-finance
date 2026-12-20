@@ -197,7 +197,7 @@ export function createPaper({ showResult }) {
           );
         }
         var check = section("申請前先確認", "paper-check");
-        check.append(window.Departure.planner(intake, c.visa_funds || {}, null, m, true), window.Departure.bank());
+        check.append(window.Departure.planner(intake, c.visa_funds || {}, null, m, true), window.Departure.bank(c.school_name_zh));
         check.appendChild(el("p", "departure-print", "英國開戶依銀行要求備妥護照、住址及在學證明、eVisa 和聯絡資料。"));
         check.appendChild(
           facts([
