@@ -295,7 +295,14 @@ export function createDocuments({ askNow, nextChips, sendBackground, startLine, 
       ]);
       return;
     }
-    speak((x.doc.kind === "transcript" ? "成績單讀好了：" : "語言成績讀好了：") + x.note + "。這樣對嗎？", {
+    // 平均是程式依各科學分算的（成績單沒寫總平均）：讀完就說，不要只藏在「我要修改」裡
+    var made = (x.doc.notes || [])
+        .map(function (t) {
+          return /未載明總平均.*?(\d+) 科/.exec(t);
+        })
+        .filter(Boolean)[0],
+      how = made ? "。成績單上沒寫總平均，這個平均是我依 " + made[1] + " 科的學分算的" : "";
+    speak((x.doc.kind === "transcript" ? "成績單讀好了：" : "語言成績讀好了：") + x.note + how + "。這樣對嗎？", {
       quick: true,
       move: "nod",
     });
