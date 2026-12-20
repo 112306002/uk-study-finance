@@ -65,6 +65,7 @@ const { addDocs } = createDocuments({
 });
 const { drop, fromServer, grants, introduce, pickSchool, tellChanges, tellMoved, tellPlan } = createResults({
   openSchool,
+  openSwitch,
   schoolRow,
   crewBox,
   stepsView,

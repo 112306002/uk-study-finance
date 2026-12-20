@@ -115,6 +115,31 @@ export function createIntake({ take, grants }) {
         );
       },
     },
+    // 雅思在找學校前問一次：有分數才能把門檻不夠的學校分開；還沒考就先不篩，之後在「規劃條件」補
+    ielts: {
+      text: "有雅思成績嗎？有的話我先把門檻不夠的學校分開；還沒考也沒關係",
+      chips: function () {
+        return [
+          [
+            "還沒考，先不篩",
+            function (t) {
+              answer(t, { ielts_skip: true });
+            },
+          ],
+        ]
+          .concat(
+            [6, 6.5, 7].map(function (n) {
+              return [
+                "雅思 " + n.toFixed(1),
+                function (t) {
+                  answer(t, { ielts: n });
+                },
+              ];
+            })
+          )
+          .concat([["上傳成績單", pickFile]]);
+      },
+    },
     self: {
       text: "接著看錢。你自己現在有多少存款？開學前每個月能存多少？大概的數字就好",
       money: true,
@@ -206,6 +231,10 @@ export function createIntake({ take, grants }) {
       if (!grade) return "grade";
       if (d.grade_percent === undefined && !d.gpa_scale) return "scale";
       if (!(d.fields || []).length) return "fields";
+      var langDoc = app.docs.some(function (x) {
+        return x.kind === "language";
+      });
+      if (d.ielts === undefined && !d.ielts_skip && !langDoc) return "ielts";
       return null;
     }
     if (d.own_wan === undefined && d.saving_wan === undefined) return "self";
@@ -232,6 +261,7 @@ export function createIntake({ take, grants }) {
           ? "GPA " + d.gpa + (d.gpa_scale ? "／" + d.gpa_scale : "")
           : null,
       (d.fields || []).length ? "想念" + d.fields.map(fieldName).join("、") : null,
+      d.ielts !== undefined ? "雅思 " + Number(d.ielts).toFixed(1) : null,
     ]
       .filter(Boolean)
       .join("、");
