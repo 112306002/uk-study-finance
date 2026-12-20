@@ -497,10 +497,15 @@ export function createSchools({ again, openFunds, quickbar, showResult, turn }) 
   function openSwitch(onPick) {
     var r = app.result.r,
       now = target(),
-      ORDER = ["offer", "safety", "match", "reach", "pending"],
+      // 分組順序：已錄取、保底、適中、夢幻、尚未分級（缺百分制平均）、待確認（門檻未公布）
+      GROUPS = ["已錄取", TIER.safety, TIER.match, TIER.reach, "尚未分級", TIER.pending],
+      HINTS = {
+        已錄取: "",
+        尚未分級: "補上百分制平均就能分級",
+      },
       rank = function (c) {
-        var t = admitted(c) ? "offer" : c.tier;
-        return ORDER.indexOf(t) === -1 ? ORDER.length : ORDER.indexOf(t);
+        var i = GROUPS.indexOf(label(c)[1]);
+        return i === -1 ? GROUPS.length : i;
       },
       list = r.candidates
         .filter(function (c) {
@@ -511,18 +516,31 @@ export function createSchools({ again, openFunds, quickbar, showResult, turn }) 
         });
     openSheet("owl", "換一所算", function (box) {
       box.appendChild(el("p", "tip", "點一下，資金計畫就換成那一所。金額是一年總共要準備的錢"));
-      var g = el("div", "switch-list");
+      var g = null,
+        shown = null;
       list.forEach(function (c) {
+        var lab = label(c);
+        if (lab[1] !== shown) {
+          // 級距只在每組開頭寫一次，列裡不再重複
+          shown = lab[1];
+          var n = list.filter(function (y) {
+              return label(y)[1] === shown;
+            }).length,
+            h = el("h3", "switch-head");
+          h.appendChild(el("span", "tier " + lab[0], shown));
+          var hint = Object.prototype.hasOwnProperty.call(HINTS, shown) ? HINTS[shown] : TIER_HINT[lab[0]];
+          h.appendChild(el("small", null, n + " 個" + (hint ? "，" + hint : "")));
+          box.appendChild(h);
+          g = el("div", "switch-list");
+          box.appendChild(g);
+        }
         var here = now && c.program_id === now.program_id,
           b = button("row switch-row", "", function () {
             closeSheet(true);
             if (!here) onPick(c);
           }),
-          s = el("span", "who-school", c.school_name_zh),
-          sub = el("small");
-        sub.appendChild(el("span", "tier " + label(c)[0], label(c)[1]));
-        sub.appendChild(document.createTextNode(" " + title(c.program_name_zh)));
-        s.appendChild(sub);
+          s = el("span", "who-school", c.school_name_zh);
+        s.appendChild(el("small", null, title(c.program_name_zh)));
         b.appendChild(s);
         var k = el("span", "cost", wan(money(c).total));
         if (here) {
@@ -532,7 +550,6 @@ export function createSchools({ again, openFunds, quickbar, showResult, turn }) 
         b.appendChild(k);
         g.appendChild(b);
       });
-      box.appendChild(g);
       if (list.length < r.candidates.length + (r.presessional || []).length + (r.excluded || []).length)
         box.appendChild(button("plain", "看完整選校清單（含不能試算與未列入的）", openSchools));
     });
