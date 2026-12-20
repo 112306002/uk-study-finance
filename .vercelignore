@@ -1,0 +1,14 @@
+.git
+.env*
+.plans
+.review
+node_modules
+public
+tests
+agent_c
+docs
+slides
+screenshots
+*.md
+*.png
+!assets/**/*.png

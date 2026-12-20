@@ -68,6 +68,8 @@ export function createDocuments({ askNow, nextChips, sendBackground, turn }) {
         try {
           if (typeof f.text === "string") what = { text: f.text };
           else {
+            if (document.documentElement.hasAttribute("data-cloud") && pdf && f.size > 2800000)
+              throw new Error("雲端試用版的 PDF 上限為 2.8 MB");
             if (pdf && f.size > 8 * 1024 * 1024) throw new Error("檔案超過 8 MB");
             try {
               what = { data: await base64(pdf ? f : await shrink(f)) };

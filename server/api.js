@@ -2,10 +2,11 @@
 
 const A = require("../system/a/agent.js");
 const { extras } = require("./extras.js");
-const { MAX_PLANS, STATE_AGENT, data, keep, model, plans, publicPlan, sweep, usage } = require("./sessions.js");
+const { MAX_PLANS, STATE_AGENT, data, publicPlan, sweep, usage } = require("./sessions.js");
 const { MAX_BODY, MAX_UPLOAD, readBody, sameLocalOrigin, send } = require("./transport.js");
-async function api(req, res, url) {
-  if (!sameLocalOrigin(req)) return send(res, 403, { error: "只接受本機頁面的請求" });
+async function api(req, res, url, cloud) {
+  const { plans, keep, model } = cloud || require("./sessions.js");
+  if (!cloud && !sameLocalOrigin(req)) return send(res, 403, { error: "只接受本機頁面的請求" });
   if (url.pathname === "/api/health")
     return send(res, 200, { ok: true, model: model ? model.model : null, usage: usage });
   if (url.pathname === "/api/options")
@@ -20,7 +21,7 @@ async function api(req, res, url) {
     return send(res, 415, { error: "只接受 JSON" });
   let body;
   try {
-    body = await readBody(req, url.pathname === "/api/document" ? MAX_UPLOAD : MAX_BODY);
+    body = cloud ? cloud.body : await readBody(req, url.pathname === "/api/document" ? MAX_UPLOAD : MAX_BODY);
   } catch (err) {
     return send(res, 400, { error: err.message });
   }
@@ -48,7 +49,7 @@ async function api(req, res, url) {
       "/api/forget",
     ].indexOf(url.pathname) !== -1
   )
-    return extras(res, url.pathname, body);
+    return extras(res, url.pathname, body, cloud);
   // 即時進度：只回「現在是哪一個 agent 在做事」，規劃正在跑的時候也查得到
   if (url.pathname === "/api/progress") {
     const entry = plans.get(String(body.plan_id || ""));

@@ -2,10 +2,11 @@
 
 const A = require("../system/a/agent.js");
 const Store = require("./store.js");
-const { MAX_PLANS, crewKey, data, keep, model, plans, publicPlan } = require("./sessions.js");
+const { MAX_PLANS, crewKey, data, publicPlan } = require("./sessions.js");
 const { SECURITY_HEADERS, send } = require("./transport.js");
 /** 不改規劃狀態、或只管存取的幾個接口。 */
-async function extras(res, name, body) {
+async function extras(res, name, body, cloud) {
+  const { plans, keep, model } = cloud || require("./sessions.js");
   const id = String(body.plan_id || "");
   if (name === "/api/forget") {
     // 撤回同意：記憶體和檔案一起刪；找不到也回成功，不透露有沒有這份
@@ -14,7 +15,7 @@ async function extras(res, name, body) {
     if (body.only_unsaved && (!gone || gone.plan.saved)) return send(res, 200, { forgotten: false });
     if (gone) gone.plan.saved = false; // 還有一步正在算的話，算完不會又存回去
     plans.delete(id);
-    Store.remove(id);
+    if (!cloud) Store.remove(id);
     return send(res, 200, { forgotten: true });
   }
   if (name === "/api/resume") {
@@ -22,7 +23,7 @@ async function extras(res, name, body) {
     let entry = plans.get(id);
     if (entry && entry.busy) return send(res, 409, { error: "還在計算，等一下再試" });
     if (!entry) {
-      const plan = Store.load(id);
+      const plan = cloud ? null : Store.load(id);
       if (!plan) return send(res, 404, { error: "找不到之前記住的結果，可能已經過期或刪掉了" });
       if (plans.size >= MAX_PLANS) return send(res, 503, { error: "目前同時進行的規劃太多，請稍後再試" });
       plan.use_model = plan.use_model && !!model;
@@ -175,7 +176,7 @@ async function extras(res, name, body) {
         entry.latest = { at: [entry.plan.revision, program, wish].join("|"), out: out };
       }
     }
-    write(out ? { done: out } : { error: "這次沒有找到方案" });
+    write(out ? { done: out, _state: res.snapshot?.() } : { error: "這次沒有找到方案" });
     return res.end();
   }
   if (name === "/api/loan") {

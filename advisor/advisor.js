@@ -1,3 +1,4 @@
+import { headers } from "./cloud.js";
 /* 留學柴務長：先給結果，邊看邊補。
    首頁只問真正會改變選校的四項（或上傳文件自動帶入）→ 馬上看到選校與費用 → 其他條件都在結果頁的「規劃條件」隨時調整。
    語氣對象是準備申請英國碩士的大學生與應屆畢業生，規則見 DESIGN.md。所有字串都用 textContent 放進畫面，不當 HTML 解讀。 */
@@ -221,7 +222,7 @@ $("restart").addEventListener("click", function () {
   toChat();
   showPet("shiba");
   try {
-    var out = await fetch("/api/options").then(function (x) {
+    var out = await fetch("/api/options", { headers: headers() }).then(function (x) {
       return x.json();
     });
     app.modelReady = out.model_available;

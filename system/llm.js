@@ -40,7 +40,8 @@ function createModel(opts) {
   opts = opts || {};
   if (!process.env.ANTHROPIC_API_KEY && !opts.client) return null;
   const Anthropic = require("@anthropic-ai/sdk");
-  const client = opts.client || new Anthropic(CLIENT_LIMITS);
+  const limited=!!(process.env.SHIBA_CLOUD || process.env.VERCEL);
+  const client = opts.client || new Anthropic(limited ? {...CLIENT_LIMITS,maxRetries:0}:CLIENT_LIMITS);
   const log = opts.log || function () {};
 
   async function create(params, small, timeout) {
@@ -49,11 +50,13 @@ function createModel(opts) {
     // Haiku 沒有伺服器端備援，只有主模型加 fallbacks。
     if (!small) Object.assign(body, { betas: [FALLBACK_BETA], fallbacks: "default" });
     try {
+      if(limited && !(await require("../cloud/limits").reserve(Number(process.env.AI_LIMIT)))) throw new ModelError("試用額度已用完");
       const options = timeout ? { timeout: timeout } : undefined;
       const response = small ? await client.messages.create(body, options) : await client.beta.messages.create(body, options);
       log({ model: response.model, usage: response.usage });
       return response;
     } catch (err) {
+      if (err instanceof ModelError) throw err;
       if (err instanceof Anthropic.AuthenticationError) throw new ModelError("金鑰無效或已過期", err);
       if (err instanceof Anthropic.RateLimitError) throw new ModelError("呼叫太頻繁，請稍後再試", err);
       if (err instanceof Anthropic.APIError) throw new ModelError("模型服務錯誤（" + err.status + "）", err);

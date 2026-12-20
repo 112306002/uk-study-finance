@@ -10,13 +10,16 @@ const MAX_PLANS = 500; // 記憶體上限：同時最多這麼多份規劃
 const STATE_AGENT = { RUN_B: "B", RUN_C: "C", RUN_D: "D", AGGREGATE: "A", REVIEW: "E" };
 const plans = new Map();
 const usage = { input: 0, output: 0, calls: 0 };
-const model = L.createModel({
-  log: function (x) {
-    usage.calls += 1;
-    usage.input += (x.usage && x.usage.input_tokens) || 0;
-    usage.output += (x.usage && x.usage.output_tokens) || 0;
-  },
-});
+const model =
+  process.env.SHIBA_CLOUD && !(Number(process.env.AI_LIMIT) > 0)
+    ? null
+    : L.createModel({
+        log: function (x) {
+          usage.calls += 1;
+          usage.input += (x.usage && x.usage.input_tokens) || 0;
+          usage.output += (x.usage && x.usage.output_tokens) || 0;
+        },
+      });
 const data = BEngine.loadData();
 
 /** 給前端看的規劃狀態：不含逐字稿以外的內部資料。 */
