@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
       # test-c-module.js、tests/acceptance.js（含情境、C、引導流程、D、AI 助理與部分 A 測試），
       # 以及 acceptance 沒載入的 A 測試（城市、授權、決策、端到端、整合、版本、流程），
       # 對話版的 hw2-*、module-boundaries、雲端版的 cloud 測試，以及協作框架與協定的 protocols 測試。
