@@ -131,6 +131,7 @@ export function createConversation({
         app.known &&
         (f.fields || f.grade_percent !== undefined || f.gpa !== undefined)
       ) {
+        if (f.grade_percent !== undefined) app.regrade = true;
         speak(lead + "，我重新比對一次", { quick: true, mood: mood });
         sendBackground();
         return;
@@ -422,6 +423,15 @@ export function createConversation({
       ],
       ["換一所學校", switchSchool || openSchools]
     );
+    // 只有 GPA、學校排不出保底／適中／夢幻時，給一顆補百分制平均的
+    if (
+      app.draft.grade_percent === undefined &&
+      app.result.r &&
+      (app.result.r.candidates || []).some(function (c) {
+        return c.grade && c.grade.status === "need_percentage";
+      })
+    )
+      l.push(["補百分制平均", askPct]);
     // 有完整日期（年月日）才放：打開申請時程，裡面有「加入行事曆」，先看到要加哪些再下載
     var ds = allDates(chosen());
     if (
@@ -434,6 +444,27 @@ export function createConversation({
       }]);
     if (!app.saved) l.push(["儲存計畫", keepIt]);
     chips(l);
+  }
+
+  function askPct(t) {
+    mine(t);
+    chips([]);
+    speak("成績單上的「歷年平均」或「學期平均」大概幾分？直接打「平均 85」也可以。有了它，我就能把學校分成保底、適中、夢幻", {
+      quick: true,
+    });
+    chips(
+      [80, 85, 90].map(function (n) {
+        return [
+          "大約 " + n + " 分",
+          function (x) {
+            mine(x);
+            chips([]);
+            act("nod");
+            take({ intent: "facts", facts: { grade_percent: n }, reply: "", mood: "calm" });
+          },
+        ];
+      })
+    );
   }
 
   function greet() {

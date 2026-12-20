@@ -25,6 +25,7 @@ function emptyPlan() {
     carry: null,
     told: {},
     introduced: false,
+    regrade: false, // 算完錢之後才補百分制平均，等新結果回來要說分好了幾所
     cardNode: null,
     speaking: Promise.resolve(),
   };
