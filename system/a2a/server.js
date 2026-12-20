@@ -7,8 +7,7 @@
  * 從 HTTP 進來的外部呼叫不認 token：沒有 AI 寫手、用公開資料集，只做規則與工具計算。
  */
 const crypto = require("crypto");
-const { TaskState, Role } = require("@a2a-js/sdk");
-const S = require("@a2a-js/sdk/server");
+const Sdk = require("./sdk.js");
 const Cards = require("./cards.js");
 const Runtime = require("./runtime.js");
 
@@ -103,6 +102,10 @@ function executorFor(id, trusted) {
   const skills = skillsOf(id);
   return {
     async execute(ctx, bus) {
+      const sdk = await Sdk.load();
+      const S = sdk.server,
+        TaskState = sdk.core.TaskState,
+        Role = sdk.core.Role;
       const taskId = ctx.taskId,
         contextId = ctx.contextId;
       const msg = ctx.userMessage;
@@ -177,9 +180,10 @@ function executorFor(id, trusted) {
 
 /** 每個 Agent 的 JSON-RPC 處理器；trusted=false 是給 HTTP 外部呼叫的那一份。 */
 const handlers = { true: {}, false: {} };
-function rpcFor(id, trusted) {
+async function rpcFor(id, trusted) {
   const key = String(!!trusted);
   if (!Cards.AGENTS[id]) return null;
+  const S = (await Sdk.load()).server;
   if (!handlers[key][id]) {
     const handler = new S.DefaultRequestHandler(Cards.cardFor(id), new RecentTaskStore(), executorFor(id, !!trusted));
     handlers[key][id] = new S.JsonRpcTransportHandler(handler);
@@ -188,9 +192,10 @@ function rpcFor(id, trusted) {
 }
 
 /** 處理一個 JSON-RPC 請求；串流回應回傳 async iterator，一般回應回傳物件。 */
-function handle(id, body, trusted) {
-  const rpc = rpcFor(id, trusted);
+async function handle(id, body, trusted) {
+  const rpc = await rpcFor(id, trusted);
   if (!rpc) throw new Error("沒有 Agent " + id);
+  const S = (await Sdk.load()).server;
   return rpc.handle(body, new S.ServerCallContext());
 }
 
