@@ -188,6 +188,19 @@ $("composer").addEventListener("submit", function (e) {
   hear($("say").value.trim());
 });
 $("attach").addEventListener("click", pickFile);
+// 捲動提示：對話往上捲過才在頂端淡出；快速回答右邊還有沒露出的才淡出
+(function () {
+  var chat = $("chat"),
+    row = $("chips"),
+    edge = function () {
+      chat.classList.toggle("scrolled", chat.scrollTop > 2);
+      row.classList.toggle("more", row.scrollLeft + row.clientWidth < row.scrollWidth - 4);
+    };
+  chat.addEventListener("scroll", edge, { passive: true });
+  row.addEventListener("scroll", edge, { passive: true });
+  window.addEventListener("resize", edge);
+  new MutationObserver(edge).observe(row, { childList: true });
+})();
 $("agree-link").addEventListener("click", openPrivacy);
 $("file").addEventListener("change", function () {
   var l = Array.prototype.slice.call(this.files, 0, 4);

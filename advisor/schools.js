@@ -39,7 +39,7 @@ export function createSchools({ again, openFunds, quickbar, showResult, turn }) 
     b.appendChild(s);
     var grant = m.total && !award(m) ? window.ShibaTools.openAwards(c, today())[0] : null,
       k = el("span", "cost", m.total ? wan(m.total) : "學費待公布");
-    if (grant) k.appendChild(el("small", "save", "可能少付 " + wan(grant.gbp * c.budget.fx_rate)));
+    if (grant) k.appendChild(el("small", "save", (grant.auto ? "學費自動減免 " : "可申請獎學金 ") + wan(grant.gbp * c.budget.fx_rate)));
     if (award(m) && !row) k.appendChild(el("small", null, "獎學金 −" + awardText(m)));
     if (!row)
       if (m.gap !== null || c.language_class)
@@ -84,7 +84,7 @@ export function createSchools({ again, openFunds, quickbar, showResult, turn }) 
               : c.tier;
         },
         NAME = Object.assign({ offer: "已錄取", ungraded: "尚未分級" }, TIER),
-        HINT = Object.assign({ offer: "", ungraded: "補上百分制平均即可分級" }, TIER_HINT);
+        HINT = Object.assign({ offer: "", ungraded: "在對話按「補百分制平均」就能分級" }, TIER_HINT);
       ["offer", "safety", "match", "reach", "ungraded", "pending"].forEach(function (t) {
         var list = r.candidates
           .filter(function (c) {
@@ -501,7 +501,7 @@ export function createSchools({ again, openFunds, quickbar, showResult, turn }) 
       GROUPS = ["已錄取", TIER.safety, TIER.match, TIER.reach, "尚未分級", TIER.pending],
       HINTS = {
         已錄取: "",
-        尚未分級: "補上百分制平均就能分級",
+        尚未分級: "在對話按「補百分制平均」就能分級",
       },
       rank = function (c) {
         var i = GROUPS.indexOf(label(c)[1]);

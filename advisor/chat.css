@@ -58,3 +58,27 @@ body:not(.chatting) .yard, body:not(.chatting) .composer, body:not(.chatting) .c
 @media (max-height: 700px) and (max-width: 899px) { .yard .pet { width: 130px; height: 130px; } .has-plan .yard .pet { width: 92px; height: 92px; } }
 @media (prefers-reduced-motion: reduce) { .bit { opacity: 1; animation: none; } .dots i { animation: none; } }
 @media print { .yard, .composer, .chat { display: none !important; } }
+
+/* 背景：上方奶油色慢慢淡成米白，小柴身後一團暖光；泡泡改白底才不會跟背景糊在一起 */
+body.chatting {
+  background:
+    radial-gradient(70% 34% at 50% 6%, rgba(255, 214, 168, .38), transparent 70%),
+    radial-gradient(60% 40% at 100% 100%, rgba(214, 228, 248, .35), transparent 70%),
+    linear-gradient(180deg, #fff4e7 0, #fffaf4 260px, #fffcf8 100%);
+  background-attachment: fixed;
+}
+.chatting .msg.shiba { background: #fff; box-shadow: 0 1px 0 var(--line), 0 6px 16px -12px rgba(150, 90, 40, .35); }
+.chatting .composer { background: rgba(255, 252, 248, .82); border-top-color: rgba(226, 213, 199, .6); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+@media (min-width: 900px) {
+  body.chatting {
+    background:
+      radial-gradient(420px 420px at calc(50% - 360px) 46%, rgba(255, 210, 160, .42), transparent 70%),
+      linear-gradient(180deg, #fff6ec 0, #fffbf6 50%, #fffcf8 100%);
+    background-attachment: fixed;
+  }
+}
+
+/* 捲動提示與上傳鈕 */
+.chat.scrolled { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22px); mask-image: linear-gradient(to bottom, transparent 0, #000 22px); }
+.chips-row.more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); }
+.round.attach { width: auto; grid-auto-flow: column; gap: 4px; padding: 0 14px 0 12px; border-radius: 25px; font: inherit; font-size: 14.5px; font-weight: 700; }

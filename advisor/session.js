@@ -1,6 +1,6 @@
 import { post, sendTurn, writeNotes } from "./api.js";
 import { $, button, day, el, wait } from "./base.js";
-import { fits, funds, gapRange, gapsOf, plainly, target } from "./budget.js";
+import { fits, funds, gapRange, gapsOf, label, money, plainly, target } from "./budget.js";
 import { Q } from "./config.js";
 import { chips, speak, toChat } from "./messages.js";
 import { closeSheet, sheet } from "./sheet.js";
@@ -391,6 +391,22 @@ export function createSession({
     if (funds() === null) {
       introduce(c);
       return;
+    }
+    // 算完錢之後才補百分制平均：學校清單不會再列一次，直接說分好了幾所
+    if (app.regrade) {
+      app.regrade = false;
+      var n = {};
+      r.candidates.forEach(function (y) {
+        if (money(y).total && !y.language_class) n[label(y)[1]] = (n[label(y)[1]] || 0) + 1;
+      });
+      var said = ["保底", "適中", "夢幻"]
+        .filter(function (t) {
+          return n[t];
+        })
+        .map(function (t) {
+          return t + " " + n[t] + " 所";
+        });
+      if (said.length) speak("學校分好了：" + said.join("、") + "。按「換一所學校」可以照分級挑", { quick: true });
     }
     var key = [app.result.revision, app.focus, app.wish].join("|");
     if (app.told.key === key) {
