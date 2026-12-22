@@ -82,6 +82,7 @@ async function propose(plan, opts, deps) {
   if (!deps.model || !simple.proposals.length) {
     if (deps.model) {
       step("C", ctx.focus.school_name_zh + "：" + outcome(simple.base));
+      step("D", CREW.payments.run(ctx, { program_id: ctx.focus.program_id }).say);
       step("E", simple.risk);
       fixed.fell_back = false;
     }
@@ -163,6 +164,10 @@ async function propose(plan, opts, deps) {
     facts.push(Number(d.slice(0, 4)), Number(d.slice(5, 7)), Number(d.slice(8, 10)), Tools.ymd(d));
   });
   step("C", c.school_name_zh + "：" + outcome(simple.base));
+  // 信鴿每次都排一次付款時程，不靠小柴想到才叫；數字也收進 facts，小柴之後引用才核對得到
+  const paid = CREW.payments.run(ctx, { program_id: c.program_id });
+  facts.push(paid.data, paid.say);
+  step("D", paid.say);
   // 固定找法已經算過的組合直接給小柴，牠只要再試自己想試的，不用從零開始
   brief.already_tried = simple.raw.map(function (p) {
     const x = CREW.try_plan.run(ctx, p);

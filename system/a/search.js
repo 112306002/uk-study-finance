@@ -2,6 +2,7 @@
 
 const Tools = require("../../advisor/tools.js");
 const { tidy } = require("./proposal-checks.js");
+const { CREW } = require("./proposal-tools.js");
 const {
   INTAKES,
   LOAN_MAX,
@@ -110,6 +111,8 @@ function searchPlans(ctx, log) {
       });
     };
   say("C", c.school_name_zh + "：" + outcome(base));
+  // 信鴿每次都排一次付款時程（最大一筆、訂金和獎學金結果哪個先到），不靠小柴想到才叫
+  say("D", CREW.payments.run(ctx, { program_id: c.program_id }).say);
   const worst = function (m) {
     const t = stress(ctx, c, m),
       id =
